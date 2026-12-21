@@ -1830,6 +1830,11 @@ var MOVE_TO = 0.47;
 var WALK_LEFT = 0.5;
 var REST = 0.8;
 var STEPS = 6;
+var CHARGE_FROM = 0.83;
+var THROW = 0.88;
+var BALL_LIFE = 84;
+var BALL_FADE = 24;
+var BALL_RADIUS = 5;
 var START = 0.1;
 var LAPS = { resting: 1, steady: 1, lively: 2 };
 var smoothstep = (t) => t * t * (3 - 2 * t);
@@ -1968,6 +1973,98 @@ function drawMarks2(canvas, sprite, pose, marks, C15) {
     dot(canvas, x, y + 1, C15.mark);
   }
 }
+function buildBalls(sprite, poses, mood) {
+  const laps = LAPS[mood];
+  const floor = GROUND - BALL_RADIUS;
+  const left = MARGIN4 + BALL_RADIUS + 1;
+  const right = WIDTH4 - MARGIN4 - BALL_RADIUS - 2;
+  const frameAt = (lap, u) => (round((lap + u - START + 1) * FRAMES4 / laps) + FRAMES4) % FRAMES4;
+  return Array.from({ length: laps }, (_, lap) => {
+    const charge = frameAt(lap, CHARGE_FROM);
+    const thrown = frameAt(lap, THROW);
+    const pose = poses[thrown];
+    const [cx, cy] = place(sprite, pose, sprite.emitter);
+    const at = [cx + pose.facing * 3, cy - 3];
+    let [x, y] = at;
+    let vx = pose.facing * 2.6;
+    let vy = -3.4;
+    const path = [];
+    const hits = [];
+    for (let n = 0; n < BALL_LIFE; n++) {
+      path.push([x, y]);
+      vy += 0.26;
+      x += vx;
+      y += vy;
+      if (y > floor) {
+        y = floor - (y - floor) * 0.8;
+        vy = -Math.abs(vy) * 0.8;
+        hits.push({ age: n + 1, at: [x, GROUND] });
+      }
+      if (x < left || x > right) {
+        x = x < left ? 2 * left - x : 2 * right - x;
+        vx = -vx;
+        hits.push({ age: n + 1, at: [x < WIDTH4 / 2 ? left - BALL_RADIUS : right + BALL_RADIUS, y] });
+      }
+    }
+    return { charge, thrown, at, path, hits };
+  });
+}
+function drawBall(canvas, ball, index, C15) {
+  const charging = (index - ball.charge + FRAMES4) % FRAMES4;
+  const age = (index - ball.thrown + FRAMES4) % FRAMES4;
+  let x;
+  let y;
+  let r = BALL_RADIUS;
+  let fade = 0;
+  if (age < BALL_LIFE) {
+    [x, y] = ball.path[age];
+    fade = Math.max(0, (age - (BALL_LIFE - BALL_FADE)) / BALL_FADE);
+    r = BALL_RADIUS * (1 - 0.45 * fade);
+    for (const back of [2, 4]) {
+      if (age < back || fade > 0.5) continue;
+      const [tx, ty] = ball.path[age - back];
+      dot(canvas, tx, ty, C15.energy);
+    }
+  } else if (charging < (ball.thrown - ball.charge + FRAMES4) % FRAMES4) {
+    [x, y] = ball.at;
+    const total = (ball.thrown - ball.charge + FRAMES4) % FRAMES4;
+    r = 1 + (BALL_RADIUS - 1) * (charging / total);
+  } else {
+    return;
+  }
+  for (const hit of ball.hits) {
+    const since = age - hit.age;
+    if (age >= BALL_LIFE || since < 0 || since > 4) continue;
+    for (let n = 0; n < 6; n++) {
+      const turn = Math.PI + Math.PI * n / 5 + (hit.at[1] < GROUND ? Math.PI / 2 : 0);
+      const reach = 2 + since * 1.6;
+      dot(canvas, hit.at[0] + Math.cos(turn) * reach, hit.at[1] - 1 + Math.sin(turn) * reach, C15.energy);
+    }
+  }
+  const cx = round(x);
+  const cy = round(y);
+  const keep = (px, py) => fade === 0 || (px * 7 + py * 13 + index * 5) % 10 / 10 >= fade;
+  const outer = canvas.mask().addDisc(cx, cy, r);
+  const inner = canvas.mask().addDisc(cx, cy, Math.max(0, r - 1.5));
+  const drawn = canvas.mask();
+  for (let py = cy - 7; py <= cy + 7; py++) {
+    for (let px = cx - 7; px <= cx + 7; px++) {
+      if (px < MARGIN4 || px >= WIDTH4 - MARGIN4 || py < MARGIN4 || py >= HEIGHT4 - MARGIN4) continue;
+      if (outer.bits[py * WIDTH4 + px] && keep(px, py)) drawn.addPixel(px, py);
+    }
+  }
+  canvas.fill(drawn, C15.energy);
+  if (fade < 0.6) {
+    const edge = drawn.grown().minus(drawn);
+    canvas.fill(inner.and(drawn).minus(edge.grown()), C15.flash);
+  }
+  if (fade < 0.8) {
+    const turn = index * 2.4;
+    for (const spin of [0, Math.PI]) {
+      dot(canvas, cx + Math.cos(turn + spin) * (r + 2), cy + Math.sin(turn + spin) * (r + 2), C15.energy);
+    }
+  }
+}
 function stampSprite(canvas, sprite, pose, pixels) {
   const left = round(pose.x - sprite.width / 2);
   for (let y = 0; y < sprite.height; y++) {
@@ -1983,16 +2080,22 @@ function defineKanto(spec) {
   for (const [ch, name] of Object.entries(spec.key)) keyIndex[ch] = C15[name];
   const sprites = spec.stages.map((form) => buildSprite(form, keyIndex, C15.line));
   const hasFlame = spec.effect === "fire";
-  const prepare14 = perTraits((traits) => buildPoses3(sprites[traits.stage], traits.mood));
+  const prepare14 = perTraits((traits) => {
+    const sprite = sprites[traits.stage];
+    const poses = buildPoses3(sprite, traits.mood);
+    return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
+  });
   function draw15(index, traits) {
     const sprite = sprites[traits.stage];
-    const pose = prepare14(traits)[index];
+    const { poses, balls } = prepare14(traits);
+    const pose = poses[index];
     const canvas = new Canvas(WIDTH4, HEIGHT4);
     stampSprite(canvas, sprite, pose, sprite.pixels[pose.facing === 1 ? 0 : 1][pose.blink ? 1 : 0]);
     drawMarks2(canvas, sprite, pose, traits.marks, C15);
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C15);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C15);
     drawMove(canvas, spec.effect, sprite, pose, C15);
+    for (const ball of balls) drawBall(canvas, ball, index, C15);
     canvas.strengthenEdges([[C15.line, C15.rim]]);
     return canvas.pixels;
   }
