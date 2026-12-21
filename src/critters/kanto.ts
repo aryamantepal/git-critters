@@ -147,6 +147,12 @@ const MOVE_TO = 0.47;
 const WALK_LEFT = 0.5;
 const REST = 0.8;
 const STEPS = 6; // steps per walk
+// While it rests, an electric critter charges up an Electro Ball and throws it.
+const CHARGE_FROM = 0.83;
+const THROW = 0.88;
+const BALL_LIFE = 84; // frames from the throw until it has faded away
+const BALL_FADE = 24; // the last frames, as it fizzles out
+const BALL_RADIUS = 5;
 // The loop starts partway through a walk, so it never wraps round mid-turn.
 const START = 0.1;
 
@@ -303,6 +309,122 @@ function drawMarks(canvas: Canvas, sprite: Sprite, pose: Pose, marks: number, C:
   }
 }
 
+/** Where an Electro Ball is on each frame of its flight, from charging up to fizzling out. */
+interface Ball {
+  /** The frame it starts to charge, and the frame it's thrown. */
+  charge: number;
+  thrown: number;
+  /** Its middle while it charges at the cheek. */
+  at: Point;
+  path: Point[];
+  /** The frames after the throw where it hits the ground or a side. */
+  hits: { age: number; at: Point }[];
+}
+
+/**
+ * Electro Ball: it gathers at the cheek, is thrown, bounces along the ground and off
+ * the sides of the frame, and fizzles out. Worked out once, frame by frame, so every
+ * frame can be drawn on its own.
+ */
+function buildBalls(sprite: Sprite, poses: readonly Pose[], mood: Mood): Ball[] {
+  const laps = LAPS[mood];
+  const floor = GROUND - BALL_RADIUS;
+  const left = MARGIN + BALL_RADIUS + 1;
+  const right = WIDTH - MARGIN - BALL_RADIUS - 2;
+  const frameAt = (lap: number, u: number) => (round(((lap + u - START + 1) * FRAMES) / laps) + FRAMES) % FRAMES;
+  return Array.from({ length: laps }, (_, lap): Ball => {
+    const charge = frameAt(lap, CHARGE_FROM);
+    const thrown = frameAt(lap, THROW);
+    const pose = poses[thrown];
+    const [cx, cy] = place(sprite, pose, sprite.emitter);
+    const at: Point = [cx + pose.facing * 3, cy - 3];
+    let [x, y] = at;
+    let vx = pose.facing * 2.6;
+    let vy = -3.4;
+    const path: Point[] = [];
+    const hits: { age: number; at: Point }[] = [];
+    for (let n = 0; n < BALL_LIFE; n++) {
+      path.push([x, y]);
+      vy += 0.26;
+      x += vx;
+      y += vy;
+      if (y > floor) {
+        y = floor - (y - floor) * 0.8;
+        vy = -Math.abs(vy) * 0.8;
+        hits.push({ age: n + 1, at: [x, GROUND] });
+      }
+      if (x < left || x > right) {
+        x = x < left ? 2 * left - x : 2 * right - x;
+        vx = -vx;
+        hits.push({ age: n + 1, at: [x < WIDTH / 2 ? left - BALL_RADIUS : right + BALL_RADIUS, y] });
+      }
+    }
+    return { charge, thrown, at, path, hits };
+  });
+}
+
+function drawBall(canvas: Canvas, ball: Ball, index: number, C: Colours): void {
+  const charging = (index - ball.charge + FRAMES) % FRAMES;
+  const age = (index - ball.thrown + FRAMES) % FRAMES;
+  let x: number;
+  let y: number;
+  let r = BALL_RADIUS;
+  let fade = 0;
+  if (age < BALL_LIFE) {
+    [x, y] = ball.path[age];
+    fade = Math.max(0, (age - (BALL_LIFE - BALL_FADE)) / BALL_FADE);
+    r = BALL_RADIUS * (1 - 0.45 * fade);
+    // A short trail behind it.
+    for (const back of [2, 4]) {
+      if (age < back || fade > 0.5) continue;
+      const [tx, ty] = ball.path[age - back];
+      dot(canvas, tx, ty, C.energy);
+    }
+  } else if (charging < (ball.thrown - ball.charge + FRAMES) % FRAMES) {
+    [x, y] = ball.at;
+    const total = (ball.thrown - ball.charge + FRAMES) % FRAMES;
+    r = 1 + (BALL_RADIUS - 1) * (charging / total);
+  } else {
+    return;
+  }
+  // A burst of sparks where it bounces.
+  for (const hit of ball.hits) {
+    const since = age - hit.age;
+    if (age >= BALL_LIFE || since < 0 || since > 4) continue;
+    for (let n = 0; n < 6; n++) {
+      const turn = Math.PI + (Math.PI * n) / 5 + (hit.at[1] < GROUND ? Math.PI / 2 : 0);
+      const reach = 2 + since * 1.6;
+      dot(canvas, hit.at[0] + Math.cos(turn) * reach, hit.at[1] - 1 + Math.sin(turn) * reach, C.energy);
+    }
+  }
+  const cx = round(x);
+  const cy = round(y);
+  // Fizzling out, more and more of it drops away, in a pattern that shifts each frame.
+  const keep = (px: number, py: number) => fade === 0 || ((px * 7 + py * 13 + index * 5) % 10) / 10 >= fade;
+  const outer = canvas.mask().addDisc(cx, cy, r);
+  const inner = canvas.mask().addDisc(cx, cy, Math.max(0, r - 1.5));
+  const drawn = canvas.mask();
+  for (let py = cy - 7; py <= cy + 7; py++) {
+    for (let px = cx - 7; px <= cx + 7; px++) {
+      if (px < MARGIN || px >= WIDTH - MARGIN || py < MARGIN || py >= HEIGHT - MARGIN) continue;
+      if (outer.bits[py * WIDTH + px] && keep(px, py)) drawn.addPixel(px, py);
+    }
+  }
+  canvas.fill(drawn, C.energy);
+  // The bright core only where the ball surrounds it, so the edge always shows on both pages.
+  if (fade < 0.6) {
+    const edge = drawn.grown().minus(drawn);
+    canvas.fill(inner.and(drawn).minus(edge.grown()), C.flash);
+  }
+  // Crackles round the edge, somewhere new each frame.
+  if (fade < 0.8) {
+    const turn = index * 2.4;
+    for (const spin of [0, Math.PI]) {
+      dot(canvas, cx + Math.cos(turn + spin) * (r + 2), cy + Math.sin(turn + spin) * (r + 2), C.energy);
+    }
+  }
+}
+
 type Colours = Readonly<Record<string, number>>;
 
 function stampSprite(canvas: Canvas, sprite: Sprite, pose: Pose, pixels: Uint8Array): void {
@@ -328,17 +450,23 @@ export function defineKanto<Name extends string>(spec: KantoSpec<Name>): KantoCr
   const sprites = spec.stages.map((form) => buildSprite(form, keyIndex, C.line));
   const hasFlame = spec.effect === "fire";
 
-  const prepare = perTraits((traits: Traits) => buildPoses(sprites[traits.stage], traits.mood));
+  const prepare = perTraits((traits: Traits) => {
+    const sprite = sprites[traits.stage];
+    const poses = buildPoses(sprite, traits.mood);
+    return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
+  });
 
   function draw(index: number, traits: Traits): Uint8Array {
     const sprite = sprites[traits.stage];
-    const pose = prepare(traits)[index];
+    const { poses, balls } = prepare(traits);
+    const pose = poses[index];
     const canvas = new Canvas(WIDTH, HEIGHT);
     stampSprite(canvas, sprite, pose, sprite.pixels[pose.facing === 1 ? 0 : 1][pose.blink ? 1 : 0]);
     drawMarks(canvas, sprite, pose, traits.marks, C);
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C);
     drawMove(canvas, spec.effect, sprite, pose, C);
+    for (const ball of balls) drawBall(canvas, ball, index, C);
     canvas.strengthenEdges([[C.line, C.rim]]);
     return canvas.pixels;
   }
