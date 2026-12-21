@@ -12,7 +12,8 @@
     "render": "node scripts/render.ts",
     "typecheck": "tsc",
     "test": "node --test \"test/**/*.test.ts\"",
-    "showcase": "node scripts/showcase.ts"
+    "showcase": "node scripts/showcase.ts",
+    "evolution": "node scripts/evolution.ts"
   },
   "devDependencies": {
     "@types/node": "24.19.2",

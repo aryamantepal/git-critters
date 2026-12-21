@@ -94,6 +94,25 @@ The site and the workflow above intentionally offer no species choice. For backw
 | `penguin` | `tuxedo`, `ice`, `gentoo` |
 | `fox` | `russet`, `arctic`, `silver` |
 | `turkey` | `autumn`, `heritage`, `harvest` |
+| `pikachu` | `classic`, `shiny` |
+| `charmander` | `classic`, `shiny` |
+| `bulbasaur` | `classic`, `shiny` |
+| `squirtle` | `classic`, `shiny` |
+
+### Kanto critters that evolve
+
+`pikachu`, `charmander`, `bulbasaur` and `squirtle` are only available by name, not from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
+
+| `critter` | Under 1,000 | From 1,000 | From 5,000 |
+| --- | --- | --- | --- |
+| `pikachu` | Pikachu | Pikachu | Raichu |
+| `charmander` | Charmander | Charmeleon | Charizard |
+| `bulbasaur` | Bulbasaur | Ivysaur | Venusaur |
+| `squirtle` | Squirtle | Wartortle | Blastoise |
+
+Their own colours stay as they are, and your languages tint only their sparks, embers, leaves or bubbles and their marks. Each also has a `shiny` colourway.
+
+<img src="docs/evolution/charmander-2.gif" width="360" alt="Animated pixel art of Charmeleon glowing white and evolving into Charizard" />
 
 Leaving `critter` and `colour` out gives you the automatic egg and language colours. Existing workflows with `critter: surprise`, a named critter, `egg`, or a fixed `colour` continue to work, but the site no longer generates those choices.
 

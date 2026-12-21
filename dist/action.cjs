@@ -1496,8 +1496,8 @@ function makePlace(pose, k) {
 function polygon(mask, points) {
   mask.addPolygon(points.map(([x, y]) => [Math.round(x), Math.round(y)]));
 }
-function ellipse(place, cx, cy, rx, ry) {
-  return Array.from({ length: 32 }, (_, i) => place(cx + rx * Math.cos(TAU * i / 32), cy + ry * Math.sin(TAU * i / 32)));
+function ellipse(place2, cx, cy, rx, ry) {
+  return Array.from({ length: 32 }, (_, i) => place2(cx + rx * Math.cos(TAU * i / 32), cy + ry * Math.sin(TAU * i / 32)));
 }
 var SHOULDER = [9, -2];
 var WRIST = [24, -15];
@@ -1556,19 +1556,19 @@ function drawTwig(canvas, pose, k) {
   canvas.sticker(twig, C3.perch, C3.line);
   canvas.fill(twig.minus(twig.moved(0, -1)), C3.line);
 }
-function drawBody2(canvas, place) {
+function drawBody2(canvas, place2) {
   const body = canvas.mask();
-  polygon(body, ellipse(place, 0, 0, 13, 11.5));
+  polygon(body, ellipse(place2, 0, 0, 13, 11.5));
   const ears = canvas.mask();
   const earsInside = canvas.mask();
   for (const side of [-1, 1]) {
-    polygon(ears, [place(side * 3.5, -8), place(side * 6.5, -24), place(side * 13, -8.5)]);
-    polygon(earsInside, [place(side * 6, -10.5), place(side * 7.4, -19.5), place(side * 10.6, -10)]);
-    polygon(ears, [place(side * 11, 2), place(side * 16.5, 5.5), place(side * 11, 8)]);
+    polygon(ears, [place2(side * 3.5, -8), place2(side * 6.5, -24), place2(side * 13, -8.5)]);
+    polygon(earsInside, [place2(side * 6, -10.5), place2(side * 7.4, -19.5), place2(side * 10.6, -10)]);
+    polygon(ears, [place2(side * 11, 2), place2(side * 16.5, 5.5), place2(side * 11, 8)]);
   }
   const feet = canvas.mask();
   for (const side of [-1, 1]) {
-    polygon(feet, [place(side * 4.5 - 1.5, 10), place(side * 4.5 + 1.5, 10), place(side * 4.5 + 1.5, FEET), place(side * 4.5 - 1.5, FEET)]);
+    polygon(feet, [place2(side * 4.5 - 1.5, 10), place2(side * 4.5 + 1.5, 10), place2(side * 4.5 + 1.5, FEET), place2(side * 4.5 - 1.5, FEET)]);
   }
   canvas.sticker(feet, C3.bodyLo, C3.line);
   const shape = canvas.mask().add(body).add(ears);
@@ -1577,14 +1577,14 @@ function drawBody2(canvas, place) {
   canvas.fill(shape.minus(shape.moved(1, 2)), C3.bodyHi);
   canvas.fill(earsInside.and(ears), C3.earIn);
   const muzzle = canvas.mask();
-  polygon(muzzle, ellipse(place, 0, 4, 6.5, 4.4));
+  polygon(muzzle, ellipse(place2, 0, 4, 6.5, 4.4));
   canvas.fill(muzzle.and(body), C3.belly);
   return body;
 }
-function drawWings(canvas, pose, place) {
+function drawWings(canvas, pose, place2) {
   const right = wingPoints(pose);
   for (const side of [-1, 1]) {
-    const points = right.map(([x, y]) => place(side * x, y));
+    const points = right.map(([x, y]) => place2(side * x, y));
     const wing = canvas.mask();
     polygon(wing, points);
     canvas.sticker(wing, C3.wing, C3.line);
@@ -1600,7 +1600,7 @@ function drawWings(canvas, pose, place) {
     canvas.fill(bones.and(wing), C3.wingLo);
   }
 }
-function drawFace(canvas, pose, place, body, stage) {
+function drawFace(canvas, pose, place2, body, stage) {
   const k = STAGE_SCALE[stage];
   const look = round(pose.look);
   const { gap, rx, ry, y, nose: noseDrop } = FACE[stage];
@@ -1610,26 +1610,26 @@ function drawFace(canvas, pose, place, body, stage) {
     const cx = (side * gap + look) / k;
     const cy = y / k;
     if (pose.blink) {
-      const [bx, by] = place(cx, cy);
+      const [bx, by] = place2(cx, cy);
       eyes.addPixel(round(bx) - 1, round(by)).addPixel(round(bx), round(by)).addPixel(round(bx) + 1, round(by));
       continue;
     }
     polygon(
       eyes,
-      Array.from({ length: 16 }, (_, i) => place(cx, cy, rx * Math.cos(TAU * i / 16), ry * Math.sin(TAU * i / 16)))
+      Array.from({ length: 16 }, (_, i) => place2(cx, cy, rx * Math.cos(TAU * i / 16), ry * Math.sin(TAU * i / 16)))
     );
-    const [gx, gy] = place(cx, cy, -rx / 2, -ry / 2);
+    const [gx, gy] = place2(cx, cy, -rx / 2, -ry / 2);
     glints.addPixel(round(gx), round(gy));
   }
   canvas.fill(eyes, C3.eye);
   canvas.fill(glints, C3.white);
-  const [nx, ny] = place(look / k, (y + noseDrop) / k);
+  const [nx, ny] = place2(look / k, (y + noseDrop) / k);
   const column = round(nx);
   const row = round(ny);
   const down = Math.cos(Math.PI * pose.hang) < 0 ? -1 : 1;
   const blush = canvas.mask();
   for (const side of [-1, 1]) {
-    const [bx, by] = place((side * (gap + 3.5) + look) / k, (y + noseDrop - 1) / k);
+    const [bx, by] = place2((side * (gap + 3.5) + look) / k, (y + noseDrop - 1) / k);
     for (let x = -1; x <= 1; x++) blush.addPixel(round(bx) + x, round(by));
   }
   canvas.fill(blush.and(body), C3.blush);
@@ -1648,10 +1648,10 @@ function drawFace(canvas, pose, place, body, stage) {
   canvas.fill(mouth.and(body), C3.line);
   canvas.fill(fangs.and(body), C3.white);
 }
-function drawMarks(canvas, pose, place, marks, big) {
+function drawMarks(canvas, pose, place2, marks, big) {
   const spots = canvas.mask();
   for (const [dx, dy] of MARKS[marks]) {
-    const [px, py] = place(dx, dy, round(pose.look / 2));
+    const [px, py] = place2(dx, dy, round(pose.look / 2));
     const x = round(px);
     const y = round(py);
     spots.addPixel(x, y);
@@ -1662,12 +1662,12 @@ function drawMarks(canvas, pose, place, marks, big) {
 function renderSprite2(pose, traits) {
   const k = STAGE_SCALE[traits.stage];
   const canvas = new Canvas(LOCAL2, LOCAL2);
-  const place = makePlace(pose, k);
+  const place2 = makePlace(pose, k);
   drawTwig(canvas, pose, k);
-  const body = drawBody2(canvas, place);
-  drawWings(canvas, pose, place);
-  drawMarks(canvas, pose, place, traits.marks, traits.stage >= 2);
-  drawFace(canvas, pose, place, body, traits.stage);
+  const body = drawBody2(canvas, place2);
+  drawWings(canvas, pose, place2);
+  drawMarks(canvas, pose, place2, traits.marks, traits.stage >= 2);
+  drawFace(canvas, pose, place2, body, traits.stage);
   canvas.strengthenEdges([[C3.line, C3.rim]]);
   return canvas;
 }
@@ -1761,15 +1761,485 @@ var bat = defineCritter({
   draw: draw3
 });
 
-// src/critters/cat.ts
+// src/critters/kanto.ts
 var WIDTH4 = 180;
 var HEIGHT4 = 120;
 var FRAMES4 = 200;
 var MARGIN4 = 2;
+var GROUND = 110;
+var SHARED_COLOURS = ["rim", "line", "eye", "white", "energy", "mark", "flash"];
+function rowsOf(art) {
+  return art.replace(/^\n+|\n+$/g, "").split("\n");
+}
+function buildSprite(form, keyIndex, line) {
+  let width = 0;
+  let height = 0;
+  for (const layer of form.layers) {
+    const rows = rowsOf(layer.art);
+    width = Math.max(width, layer.x + Math.max(...rows.map((r) => r.length)) + 2);
+    height = Math.max(height, layer.y + rows.length + 2);
+  }
+  const canvas = new Canvas(width, height);
+  const eyes = [];
+  for (const layer of form.layers) {
+    const rows = rowsOf(layer.art);
+    const shape = canvas.mask();
+    rows.forEach((row, y) => [...row].forEach((ch, x) => ch !== "." && shape.addPixel(layer.x + x + 1, layer.y + y + 1)));
+    canvas.fill(shape.grown(), line);
+    rows.forEach(
+      (row, y) => [...row].forEach((ch, x) => {
+        if (ch === ".") return;
+        const colour = keyIndex[ch];
+        if (colour === void 0) throw new Error(`${form.name} uses unknown colour "${ch}"`);
+        const at = (layer.y + y + 1) * width + layer.x + x + 1;
+        canvas.pixels[at] = colour;
+        if (ch === "E" || ch === "W") eyes.push(at);
+      })
+    );
+  }
+  const shut = canvas.pixels.slice();
+  const eyeSet = new Set(eyes);
+  for (const at of eyes) {
+    let left = at - 1;
+    while (eyeSet.has(left)) left--;
+    shut[at] = canvas.pixels[left];
+    if (!eyeSet.has(at + width)) shut[at] = line;
+  }
+  const flip = (pixels) => {
+    const out = new Uint8Array(pixels.length);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) out[y * width + width - 1 - x] = pixels[y * width + x];
+    return out;
+  };
+  const shift = ([x, y]) => [x + 1, y + 1];
+  return {
+    width,
+    height,
+    pixels: [
+      [canvas.pixels, shut],
+      [flip(canvas.pixels), flip(shut)]
+    ],
+    emitter: shift(form.emitter),
+    marks: shift(form.marks),
+    flame: form.flame && shift(form.flame)
+  };
+}
+var WALK_RIGHT = 0;
+var STOP = 0.3;
+var MOVE_FROM = 0.33;
+var MOVE_TO = 0.47;
+var WALK_LEFT = 0.5;
+var REST = 0.8;
+var STEPS = 6;
+var START = 0.1;
+var LAPS = { resting: 1, steady: 1, lively: 2 };
+var smoothstep = (t) => t * t * (3 - 2 * t);
+function buildPoses3(sprite, mood) {
+  const laps = LAPS[mood];
+  const reach = mood === "resting" ? 0 : Math.min(44, (WIDTH4 - sprite.width) / 2 - 16);
+  const blinks = blinkFrames(mood, [24, 92, 158], FRAMES4);
+  return Array.from({ length: FRAMES4 }, (_, i) => {
+    const u = (i * laps / FRAMES4 + START) % 1;
+    let along = -1;
+    let facing = 1;
+    let bob = 0;
+    let move = -1;
+    if (u < STOP) {
+      const t = (u - WALK_RIGHT) / (STOP - WALK_RIGHT);
+      along = -1 + 2 * smoothstep(t);
+      bob = Math.abs(Math.sin(Math.PI * STEPS * t));
+    } else if (u < WALK_LEFT) {
+      along = 1;
+      if (u >= MOVE_FROM && u < MOVE_TO) move = (u - MOVE_FROM) / (MOVE_TO - MOVE_FROM);
+    } else if (u < REST) {
+      const t = (u - WALK_LEFT) / (REST - WALK_LEFT);
+      along = 1 - 2 * smoothstep(t);
+      facing = -1;
+      bob = Math.abs(Math.sin(Math.PI * STEPS * t));
+    } else {
+      facing = -1;
+    }
+    if (mood === "resting") facing = 1;
+    return {
+      x: WIDTH4 / 2 + along * reach,
+      top: GROUND - sprite.height + 1 - round(1.6 * bob),
+      facing,
+      blink: blinks.has(i),
+      move
+    };
+  });
+}
+function place(sprite, pose, [x, y]) {
+  const left = round(pose.x - sprite.width / 2);
+  const px = pose.facing === 1 ? x : sprite.width - 1 - x;
+  return [left + px, pose.top + y];
+}
+function dot(canvas, x, y, colour) {
+  const px = round(x);
+  const py = round(y);
+  if (px >= MARGIN4 && px < WIDTH4 - MARGIN4 && py >= MARGIN4 && py < HEIGHT4 - MARGIN4) canvas.pixels[py * WIDTH4 + px] = colour;
+}
+function drawAmbient(canvas, effect, sprite, pose, index, C15) {
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  if (effect === "electric") {
+    const spots = [
+      [-2, -2],
+      [2, -1],
+      [-1, 2],
+      [2, 2],
+      [0, -3]
+    ];
+    const [dx, dy] = spots[index % spots.length];
+    dot(canvas, ex + dx * pose.facing, ey + dy, C15.energy);
+    dot(canvas, ex + (dx + Math.sign(dx || 1)) * pose.facing, ey + dy, C15.energy);
+    return;
+  }
+  if (effect === "fire") return;
+  const every = 5;
+  const life = 20;
+  for (let age = index % every; age < life; age += every) {
+    const n = Math.floor((index - age + FRAMES4) % FRAMES4 / every);
+    const sway = Math.sin(age / 3 + n) * (effect === "grass" ? 2 : 1);
+    const side = n * 7 % 5 - 2;
+    const x = ex + side + sway;
+    const y = ey - 2 - age;
+    dot(canvas, x, y, C15.energy);
+    if (effect === "grass" && age < 12) dot(canvas, x + 1, y, C15.energy);
+  }
+}
+function drawFlame(canvas, sprite, pose, index, big, C15) {
+  if (!sprite.flame) return;
+  const [fx, fy] = place(sprite, pose, sprite.flame);
+  const flicker = [0, 1, 0.4, 1.4][index % 4];
+  const lean = [0, 1, -1, 0][index % 4] * pose.facing;
+  const r = 2 + big;
+  const outer = canvas.mask().addDisc(fx, fy - r, r);
+  outer.addPolygon([
+    [fx - r + 1, fy - r],
+    [fx + r, fy - r],
+    [fx + lean + 0.5, fy - 2 * r - 2 - flicker - big]
+  ]);
+  canvas.sticker(outer, C15.flame, C15.line);
+  canvas.fill(canvas.mask().addDisc(fx, fy - r + 1, Math.max(1, r - 1.4)), C15.flameHi);
+}
+function drawMove(canvas, effect, sprite, pose, C15) {
+  if (pose.move < 0) return;
+  const t = pose.move;
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  const f = pose.facing;
+  if (effect === "electric") {
+    const zig = Math.floor(t * 20) % 2 === 0 ? 1 : -1;
+    const bolt = canvas.mask();
+    const bottom = pose.top - 2;
+    const points = [];
+    for (let y = MARGIN4 + 1, n = 0; y < bottom; y += 9, n++) points.push([pose.x + (n % 2 === 0 ? 5 : -5) * zig, y]);
+    points.push([pose.x, bottom]);
+    bolt.addLine(points);
+    canvas.fill(bolt.grown(), C15.energy);
+    canvas.fill(bolt, C15.flash);
+    return;
+  }
+  const span = 22;
+  const shots = round(t * span);
+  for (let s = Math.max(0, shots - 10); s <= shots; s++) {
+    const age = shots - s;
+    const x = ex + f * (2 + age * 2.4);
+    if (effect === "fire") {
+      const y = ey + Math.sin(s * 1.7) * 1.5 - age * 0.3;
+      dot(canvas, x, y, C15.energy);
+      dot(canvas, x + f, y, C15.energy);
+      if (age < 6) dot(canvas, x, y - 1, C15.energy);
+    } else if (effect === "water") {
+      const y = ey + age * age * 0.04;
+      dot(canvas, x, y, C15.energy);
+      dot(canvas, x + f, y, C15.energy);
+      if (age % 3 === 0) dot(canvas, x, y - 1, C15.energy);
+    } else {
+      const y = ey - 2 + Math.sin(s * 2.3) * 3 - age * 0.6;
+      dot(canvas, x, y, C15.energy);
+      dot(canvas, x + 1, y, C15.energy);
+      dot(canvas, x, y + 1, C15.energy);
+    }
+  }
+}
+function drawMarks2(canvas, sprite, pose, marks, C15) {
+  for (let n = 0; n < marks; n++) {
+    const [x, y] = place(sprite, pose, [sprite.marks[0] + (n - (marks - 1) / 2) * 3, sprite.marks[1]]);
+    dot(canvas, x, y, C15.mark);
+    dot(canvas, x, y + 1, C15.mark);
+  }
+}
+function stampSprite(canvas, sprite, pose, pixels) {
+  const left = round(pose.x - sprite.width / 2);
+  for (let y = 0; y < sprite.height; y++) {
+    for (let x = 0; x < sprite.width; x++) {
+      const colour = pixels[y * sprite.width + x];
+      if (colour) canvas.pixels[(pose.top + y) * WIDTH4 + left + x] = colour;
+    }
+  }
+}
+function defineKanto(spec) {
+  const C15 = colourIndexes(spec.colourNames);
+  const keyIndex = { o: C15.line, E: C15.eye, W: C15.white };
+  for (const [ch, name] of Object.entries(spec.key)) keyIndex[ch] = C15[name];
+  const sprites = spec.stages.map((form) => buildSprite(form, keyIndex, C15.line));
+  const hasFlame = spec.effect === "fire";
+  const prepare14 = perTraits((traits) => buildPoses3(sprites[traits.stage], traits.mood));
+  function draw15(index, traits) {
+    const sprite = sprites[traits.stage];
+    const pose = prepare14(traits)[index];
+    const canvas = new Canvas(WIDTH4, HEIGHT4);
+    stampSprite(canvas, sprite, pose, sprite.pixels[pose.facing === 1 ? 0 : 1][pose.blink ? 1 : 0]);
+    drawMarks2(canvas, sprite, pose, traits.marks, C15);
+    if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C15);
+    drawAmbient(canvas, spec.effect, sprite, pose, index, C15);
+    drawMove(canvas, spec.effect, sprite, pose, C15);
+    canvas.strengthenEdges([[C15.line, C15.rim]]);
+    return canvas.pixels;
+  }
+  const critter = defineCritter({
+    id: spec.id,
+    name: spec.name,
+    blurb: spec.blurb,
+    alt: spec.alt,
+    width: WIDTH4,
+    height: HEIGHT4,
+    frames: FRAMES4,
+    delayMs: 60,
+    poster: spec.poster,
+    colourNames: spec.colourNames,
+    bodyColour: "energy",
+    accentColours: ["mark"],
+    fixedColours: spec.colourNames.filter((name) => name !== "energy" && name !== "mark"),
+    edgeColours: ["rim", "energy", "mark"],
+    colourways: spec.colourways,
+    draw: draw15
+  });
+  return {
+    ...critter,
+    formAt: (stage) => spec.stages[stage].name,
+    evolution: (from, to) => defineEvolution(spec, sprites, from, to, C15)
+  };
+}
+var EVOLVE_FRAMES = 120;
+var FLASH_FROM = 16;
+var GLOW_FROM = 84;
+var REVEAL = 96;
+function showsNext(index) {
+  if (index < FLASH_FROM) return false;
+  if (index >= GLOW_FROM) return true;
+  const t = (index - FLASH_FROM) / (GLOW_FROM - FLASH_FROM);
+  return Math.floor(2 + 26 * t * t) % 2 === 1;
+}
+function defineEvolution(spec, sprites, from, to, C15) {
+  const pose = (sprite) => ({ x: WIDTH4 / 2, top: GROUND - sprite.height + 1, facing: 1, blink: false, move: -1 });
+  return defineCritter({
+    id: `${spec.id}-evolution`,
+    name: `${spec.stages[from].name} evolving into ${spec.stages[to].name}`,
+    blurb: `${spec.stages[from].name} glows, flashes, and evolves into ${spec.stages[to].name}.`,
+    alt: `Animated pixel art of ${spec.stages[from].name} glowing white and evolving into ${spec.stages[to].name}`,
+    width: WIDTH4,
+    height: HEIGHT4,
+    frames: EVOLVE_FRAMES,
+    delayMs: 60,
+    poster: REVEAL + 4,
+    colourNames: spec.colourNames,
+    bodyColour: "energy",
+    accentColours: ["mark"],
+    fixedColours: [],
+    edgeColours: ["rim", "energy"],
+    colourways: spec.colourways,
+    draw(index) {
+      const canvas = new Canvas(WIDTH4, HEIGHT4);
+      const sprite = sprites[showsNext(index) ? to : from];
+      const p = pose(sprite);
+      const pixels = sprite.pixels[0][0];
+      const glowing = index >= FLASH_FROM && index < REVEAL;
+      stampSprite(canvas, sprite, p, glowing ? pixels.map((c) => c === 0 || c === C15.line ? c : C15.flash) : pixels);
+      if (!glowing && index >= REVEAL && spec.effect === "fire") drawFlame(canvas, sprite, p, index, to === 3 ? 1 : 0, C15);
+      const count = 8;
+      for (let n = 0; n < count; n++) {
+        const turn = TAU * n / count + TAU * index / 40;
+        const burst = index >= REVEAL ? (index - REVEAL) * 1.6 : 0;
+        const r = 30 + 4 * Math.sin(TAU * index / 20 + n) + burst;
+        if (index < FLASH_FROM - 6 || r > 70) continue;
+        const x = WIDTH4 / 2 + Math.cos(turn) * r;
+        const y = GROUND - sprite.height / 2 + Math.sin(turn) * r * 0.6;
+        dot(canvas, x, y, C15.energy);
+        if ((index + n) % 2 === 0) {
+          dot(canvas, x + 1, y, C15.energy);
+          dot(canvas, x - 1, y, C15.energy);
+          dot(canvas, x, y + 1, C15.energy);
+          dot(canvas, x, y - 1, C15.energy);
+        }
+      }
+      canvas.strengthenEdges([[C15.line, C15.rim]]);
+      return canvas.pixels;
+    }
+  });
+}
+
+// src/critters/bulbasaur.ts
+var BULBASAUR = {
+  name: "Bulbasaur",
+  emitter: [11, 0],
+  marks: [8, 12],
+  layers: [
+    {
+      x: 4,
+      y: 0,
+      art: `
+......lll.....
+....llllLll...
+...lllLllllL..
+..llllLlllllL.
+..llLlllllLlL.
+..llLllllllll.
+...lLllllLll..
+....llllLll...`
+    },
+    {
+      x: 0,
+      y: 6,
+      art: `
+.............bbbbbbbbb...
+............bbbbbbbbbbbb.
+...bbbbbbbbbbbbbbbbbbbbbb
+..bbbbbbbbbbbsbbbbbWEbbbb
+.bbbbbbbbbbbbbbbbbbEEbbbb
+.bbbbbsbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbboooooob
+bbbbbbbbbbbbbbbbbbbbbbbb.
+.bbbbbbbbbbbbbbbbbbbbbb..
+..bbbbb.bbbbbbbbbbbbbb...
+..bbbb...bbbb...bbbbb....
+..bbb....bbb.....bbbb....`
+    }
+  ]
+};
+var IVYSAUR = {
+  name: "Ivysaur",
+  emitter: [11, 3],
+  marks: [10, 14],
+  layers: [
+    {
+      x: 2,
+      y: 2,
+      art: `
+.....lll..lll.....
+...lllllllllllll..
+.lllllLlpplllllll.
+llLllllpPpplllLlll
+.llllppPPPppllll..
+..lllLlpppllLlll..
+...llllllllllll...`
+    },
+    {
+      x: 0,
+      y: 8,
+      art: `
+................bbbbbbbbbb..
+..............bbbbbbbbbbbbb.
+....bbbbbbbbbbbbbbbbbbbbbbbb
+...bbbbbbbbbbsbbbbbbbbWEbbbb
+..bbbbbbbbbbbbbbbbbbbbEEbbbb
+.bbbbbbsbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbbbbbboooooob
+bbbbbbbbbbbbbbbbbbbbbbbbbbb.
+.bbbbbbbbbbbbbbbbbbbbbbbbb..
+..bbbbbbb.bbbbbbbbbbbbbbb...
+..bbbbbb...bbbbb...bbbbbb...
+..bbbbb....bbbb.....bbbbb...
+..bbbb.....bbb......bbbb....`
+    }
+  ]
+};
+var VENUSAUR = {
+  name: "Venusaur",
+  emitter: [17, 2],
+  marks: [14, 20],
+  layers: [
+    {
+      x: 2,
+      y: 11,
+      art: `
+.....................bbbbbbbbbbbb..
+...................bbbbbbbbbbbbbbb.
+.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+...bbbbbbbbbbbbbbbbbbbbbbbbbWEbbbbb
+..bbbbbbbbsbbbbbbbbbbbbbbbbbEEbbbbb
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbsbbbbbbbbbboooooooob
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb...
+..bbbbbbbbbb.bbbbbbbbbbbbbbbbbb....
+..bbbbbbbbb...bbbbbbb..bbbbbbbb....
+..bbbbbbbb....bbbbbb....bbbbbbb....
+..bbbbbbb.....bbbbb.....bbbbbb.....
+.bbbbbbbb....bbbbbb....bbbbbbb.....`
+    },
+    {
+      x: 2,
+      y: 8,
+      art: `
+.....LLL...............LLL.....
+...LLlllLL...........LLlllLL...
+.LLllllllLL.........LLllllllLL.
+LLllllllllLLL.....LLLllllllllLL
+.LLllllllllLLLLLLLLLllllllllLL.
+...LLLLllllllllllllllllLLLLL...`
+    },
+    {
+      x: 9,
+      y: 2,
+      art: `
+....ppp..ppp....
+..pppPpppPppp...
+.ppPPppuuppPPpp.
+ppPpppuuuupppPpp
+.pppPppuuppPpp..
+..ppppPppPppp...
+....pp...pp.....
+.....ssssss.....
+....ssssssss....`
+    }
+  ]
+};
+var COLOUR_NAMES4 = [...SHARED_COLOURS, "skin", "spot", "leaf", "leafLo", "petal", "petalLo", "pollen"];
+var fixed = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var bulbasaur = defineKanto({
+  id: "bulbasaur",
+  name: "Bulbasaur",
+  blurb: "Bulbasaur, then Ivysaur, then Venusaur. Leaves drift off its back, and once a loop it lets fly a flurry of them.",
+  alt: "Animated pixel art of Venusaur walking back and forth with leaves drifting off its flower and sending out a flurry of leaves",
+  effect: "grass",
+  stages: [BULBASAUR, BULBASAUR, IVYSAUR, VENUSAUR],
+  colourNames: COLOUR_NAMES4,
+  key: { b: "skin", s: "spot", l: "leaf", L: "leafLo", p: "petal", P: "petalLo", u: "pollen" },
+  poster: 80,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed, energy: "#3f9e3a", mark: "#d86a9a", skin: "#70c8a8", spot: "#3e8a70", leaf: "#58b048", leafLo: "#3a8a30", petal: "#f08898", petalLo: "#d05870", pollen: "#f8d050" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed, energy: "#3f9e3a", mark: "#d89a00", skin: "#a8d860", spot: "#6a9a30", leaf: "#88c048", leafLo: "#5a9028", petal: "#f8b070", petalLo: "#d88040", pollen: "#f8e070" }
+    }
+  ]
+});
+
+// src/critters/cat.ts
+var WIDTH5 = 180;
+var HEIGHT5 = 120;
+var FRAMES5 = 200;
+var MARGIN5 = 2;
 var LOCAL3 = 90;
 var ORIGIN_X = LOCAL3 / 2;
 var ORIGIN_Y = 76;
-var FLOOR2 = [WIDTH4 / 2, 96];
+var FLOOR2 = [WIDTH5 / 2, 96];
 var BREATHS = 5;
 var FLICKS = 3;
 var SLOW_START = 92;
@@ -1799,7 +2269,7 @@ var MARKS2 = [
 var EYE_WIDTH = [3, 3, 5, 5];
 var EYE_HEIGHT = [3, 4, 4, 5];
 var EYE_GAP = [4, 4, 5, 6];
-var COLOUR_NAMES4 = [
+var COLOUR_NAMES5 = [
   "rim",
   "line",
   "body",
@@ -1817,7 +2287,7 @@ var COLOUR_NAMES4 = [
   "heart",
   "wing"
 ];
-var C4 = colourIndexes(COLOUR_NAMES4);
+var C4 = colourIndexes(COLOUR_NAMES5);
 var TAIL = [
   [11, 5],
   [22, 5],
@@ -1847,24 +2317,24 @@ var FLAP = [
 ];
 var LOOK_FROM = 20;
 function butterflyPath(mood) {
-  if (mood !== "resting") return roam(BUTTERFLY_PATH, mood, FRAMES4);
+  if (mood !== "resting") return roam(BUTTERFLY_PATH, mood, FRAMES5);
   return flightPath(
     BUTTERFLY_PATH.map(([x, y]) => [34 + (x - 90) * 0.2, 44 + (y - 60) * 0.2]),
-    FRAMES4
+    FRAMES5
   );
 }
-function buildPoses3({ mood }) {
-  const blinks = blinkFrames(mood, [24, 60, 188], FRAMES4);
+function buildPoses4({ mood }) {
+  const blinks = blinkFrames(mood, [24, 60, 188], FRAMES5);
   const breaths = cyclesFor(mood, BREATHS);
   const flicks = cyclesFor(mood, FLICKS);
   const { x, y } = butterflyPath(mood);
   const gaze = smooth(x, 13);
-  return Array.from({ length: FRAMES4 }, (_, i) => {
+  return Array.from({ length: FRAMES5 }, (_, i) => {
     const edge = Math.min(i - SLOW_START, SLOW_END - i);
     const twitch = Math.max(0, ...TWITCHES.map((at) => 1 - Math.abs(i - at) / 5));
     return {
-      breath: Math.sin(TAU * breaths * i / FRAMES4) > 0.2 ? 1 : 0,
-      tail: TAU * flicks * i / FRAMES4,
+      breath: Math.sin(TAU * breaths * i / FRAMES5) > 0.2 ? 1 : 0,
+      tail: TAU * flicks * i / FRAMES5,
       slow: i >= SLOW_START && i <= SLOW_END ? clamp(edge / SLOW_RAMP, 0, 1) : 0,
       twitch,
       blink: blinks.has(i),
@@ -2093,10 +2563,10 @@ function renderSprite3(pose, traits) {
   canvas.strengthenEdges([[C4.line, C4.rim]]);
   return canvas;
 }
-var prepare3 = perTraits((traits) => buildPoses3(traits));
+var prepare3 = perTraits((traits) => buildPoses4(traits));
 function drawHearts(frame, index, k) {
   for (const { start, side } of HEARTS) {
-    const age = (index - start + FRAMES4) % FRAMES4;
+    const age = (index - start + FRAMES5) % FRAMES5;
     if (age >= HEART_LIFE) continue;
     const drift = Math.sin(TAU * age / 24) * 2;
     const x = FLOOR2[0] + side * round(21 * k) + round(drift) - 2;
@@ -2105,8 +2575,8 @@ function drawHearts(frame, index, k) {
       for (let dx = 0; dx < row.length; dx++) {
         const px = x + dx;
         const py = y + dy;
-        if (row[dx] === "X" && px >= MARGIN4 && px < WIDTH4 - MARGIN4 && py >= MARGIN4 && py < HEIGHT4 - MARGIN4) {
-          frame.pixels[py * WIDTH4 + px] = C4.heart;
+        if (row[dx] === "X" && px >= MARGIN5 && px < WIDTH5 - MARGIN5 && py >= MARGIN5 && py < HEIGHT5 - MARGIN5) {
+          frame.pixels[py * WIDTH5 + px] = C4.heart;
         }
       }
     });
@@ -2120,18 +2590,18 @@ function drawButterfly(frame, pose) {
       if (row[dx] === ".") continue;
       const px = left + dx;
       const py = top + dy;
-      if (px >= MARGIN4 && px < WIDTH4 - MARGIN4 && py >= MARGIN4 && py < HEIGHT4 - MARGIN4) {
-        frame.pixels[py * WIDTH4 + px] = row[dx] === "b" ? C4.rim : C4.wing;
+      if (px >= MARGIN5 && px < WIDTH5 - MARGIN5 && py >= MARGIN5 && py < HEIGHT5 - MARGIN5) {
+        frame.pixels[py * WIDTH5 + px] = row[dx] === "b" ? C4.rim : C4.wing;
       }
     }
   });
 }
 function draw4(index, traits) {
   const poses = prepare3(traits);
-  const frame = new Canvas(WIDTH4, HEIGHT4);
+  const frame = new Canvas(WIDTH5, HEIGHT5);
   drawButterfly(frame, poses[index]);
   drawHearts(frame, index, STAGE_SCALE[traits.stage]);
-  renderSprite3(poses[index], traits).stampOnto(frame, FLOOR2[0] - ORIGIN_X, FLOOR2[1] - ORIGIN_Y, MARGIN4);
+  renderSprite3(poses[index], traits).stampOnto(frame, FLOOR2[0] - ORIGIN_X, FLOOR2[1] - ORIGIN_Y, MARGIN5);
   return frame.pixels;
 }
 var cat = defineCritter({
@@ -2139,12 +2609,12 @@ var cat = defineCritter({
   name: "Cat",
   blurb: "Sits flicking its tail and watching a butterfly, and once a loop gives a slow blink and floats up hearts.",
   alt: "Animated pixel art of a cat sitting with its tail flicking, watching a butterfly, then giving a slow blink and floating up little hearts",
-  width: WIDTH4,
-  height: HEIGHT4,
-  frames: FRAMES4,
+  width: WIDTH5,
+  height: HEIGHT5,
+  frames: FRAMES5,
   delayMs: 60,
   poster: 20,
-  colourNames: COLOUR_NAMES4,
+  colourNames: COLOUR_NAMES5,
   bodyColour: "body",
   accentColours: ["ribbon", "heart", "wing"],
   fixedColours: ["iris", "eye", "lid", "white", "nose", "earIn", "bell"],
@@ -2220,11 +2690,214 @@ var cat = defineCritter({
   draw: draw4
 });
 
+// src/critters/charmander.ts
+var CHARMANDER = {
+  name: "Charmander",
+  emitter: [21, 7],
+  marks: [13, 3],
+  flame: [0, 12],
+  layers: [
+    {
+      x: 0,
+      y: 12,
+      art: `
+ff........
+ff........
+fff.......
+.fff......
+..ffff....
+...fffff..
+....ffffff`
+    },
+    {
+      x: 6,
+      y: 0,
+      art: `
+.....ffffff.....
+...ffffffffff...
+..ffffffffffff..
+.ffffffffffWEff.
+.ffffffffffEEfff
+ffffffffffffffff
+fffffffffffffff.
+.ffffffffoooooo.
+..ffffffffffff..
+...ffffffffff...
+...ffcccccfff...
+..fffccccccfff..
+..ffccccccc.ff..
+...fccccccf.....
+...fccccccf.....
+...ffccccff.....
+...fffffffff....
+..ffff..ffff....
+..fff....fff....`
+    }
+  ]
+};
+var CHARMELEON = {
+  name: "Charmeleon",
+  emitter: [27, 10],
+  marks: [17, 5],
+  flame: [0, 14],
+  layers: [
+    {
+      x: 0,
+      y: 14,
+      art: `
+RR..........
+RR..........
+RRR.........
+.RRR........
+..RRRR......
+...RRRRR....
+....RRRRRRR.
+......RRRRRR`
+    },
+    {
+      x: 8,
+      y: 0,
+      art: `
+..R.................
+..RR................
+...RRRRRRR..........
+...RRRRRRRRRR.......
+..RRRRRRRRRRRRR.....
+.RRRRRRRRRRRRRRRR...
+.RRRRRRRRRRRRWERRRR.
+RRRRRRRRRRRRREERRRRR
+RRRRRRRRRRRRRRRRRRRR
+.RRRRRRRRRRRRRRRRRR.
+..RRRRRRRRRRoooooo..
+...RRRRRRRRRRRRRR...
+....RRRRRRRRRRR.....
+....RRcccccRRR......
+...RRccccccRRRR.....
+...RRcccccccRRRR....
+...RRcccccccR.RR....
+...RRccccccRR.......
+...RRRcccccRR.......
+....RRRRRRRRRR......
+....RRRR..RRRR......
+...RRRR...RRRR......
+...RRR.....RRR......`
+    }
+  ]
+};
+var CHARIZARD = {
+  name: "Charizard",
+  emitter: [39, 10],
+  marks: [24, 5],
+  flame: [2, 16],
+  layers: [
+    {
+      x: 6,
+      y: 0,
+      art: `
+TTTT............
+TttTTT..........
+.TtttTTT........
+..TttttTTT......
+..TtttttttTT....
+...TttttttttT...
+....TTtttttttT..
+......TTTTTTTT..`
+    },
+    {
+      x: 0,
+      y: 4,
+      art: `
+TTTTT.................
+TttTTTT...............
+.TtttTTTT.............
+.TtttttTTTT...........
+..TtttttttTTT.........
+..TttttttttTTT........
+...TtttttttttTT.......
+...TttttttttttTT......
+....TtttttttttttT.....
+....TTtttttttttttT....
+.....TTTttttttttttT...
+.......TTTTttttttTT...
+..........TTTTTTTT....`
+    },
+    {
+      x: 2,
+      y: 16,
+      art: `
+zz.............
+zz.............
+zzz............
+.zzz...........
+..zzzz.........
+...zzzzz.......
+....zzzzzzzzzzz
+......zzzzzzzzz`
+    },
+    {
+      x: 12,
+      y: 2,
+      art: `
+..zz............................
+..zzz...........................
+...zzzzzzzzz....................
+...zzzzzzzzzzzz.................
+..zzzzzzzzzzzzzzzz..............
+.zzzzzzzzzzzzzzzzzzz............
+.zzzzzzzzzzzzzzWEzzzzzz.........
+zzzzzzzzzzzzzzEEzzzzzzzz........
+zzzzzzzzzzzzzzzzzzzzzzzzzz......
+.zzzzzzzzzzzzzzzzzzzzzzzzzz.....
+..zzzzzzzzzzzzzzoooooooooo......
+...zzzzzzzzzzzzzzzzzzzzz........
+....zzzzzzzzzzzzzz..............
+.....zzzzzzzzzzzzzz.............
+.....zzzccccccczzzzz............
+....zzcccccccccczzzzz...........
+....zzccccccccccczzzzz..........
+....zccccccccccczz..............
+....zcccccccccccz...............
+....zcccccccccczz...............
+....zzcccccccczzz...............
+.....zzzcccczzzz................
+.....zzzzzzzzzzzz...............
+....zzzzz...zzzzz...............
+...zzzzzz...zzzzzz..............
+...zzzzz.....zzzzz..............`
+    }
+  ]
+};
+var COLOUR_NAMES6 = [...SHARED_COLOURS, "orange", "red", "zard", "cream", "wing", "wingIn", "flame", "flameHi"];
+var fixed2 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", flame: "#f8a030", flameHi: "#f8e070" };
+var charmander = defineKanto({
+  id: "charmander",
+  name: "Charmander",
+  blurb: "Charmander, then Charmeleon, then Charizard. Its tail flame flickers, and once a loop it breathes embers.",
+  alt: "Animated pixel art of Charizard walking back and forth with its tail ablaze and breathing a burst of embers",
+  effect: "fire",
+  stages: [CHARMANDER, CHARMANDER, CHARMELEON, CHARIZARD],
+  colourNames: COLOUR_NAMES6,
+  key: { f: "orange", R: "red", z: "zard", c: "cream", T: "wing", t: "wingIn" },
+  poster: 82,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed2, energy: "#e8602a", mark: "#3a8fd8", orange: "#f07830", red: "#c83028", zard: "#f07830", cream: "#f8e0a0", wing: "#3a6890", wingIn: "#90b8d8" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed2, energy: "#e8602a", mark: "#9a7ad8", orange: "#f8c040", red: "#e8b040", zard: "#4a4a58", cream: "#f8e0a0", wing: "#a02828", wingIn: "#e86050" }
+    }
+  ]
+});
+
 // src/critters/dragon.ts
-var WIDTH5 = 180;
-var HEIGHT5 = 120;
-var FRAMES5 = 200;
-var MARGIN5 = 2;
+var WIDTH6 = 180;
+var HEIGHT6 = 120;
+var FRAMES6 = 200;
+var MARGIN6 = 2;
 var FLAP_CYCLES = 24;
 var SWAY_CYCLES = 12;
 var BURSTS = 3;
@@ -2245,7 +2918,7 @@ var WAYPOINTS3 = [
   [66, 47],
   [40, 62]
 ];
-var COLOUR_NAMES5 = [
+var COLOUR_NAMES7 = [
   "rim",
   // silhouette edge: must read on light and dark pages
   "line",
@@ -2267,7 +2940,7 @@ var COLOUR_NAMES5 = [
   "fireOuter",
   "fireMid"
 ];
-var C5 = colourIndexes(COLOUR_NAMES5);
+var C5 = colourIndexes(COLOUR_NAMES7);
 var ART_KEY2 = {
   o: C5.body,
   h: C5.bodyHi,
@@ -2432,23 +3105,23 @@ var SIZES = STAGE_SCALE.map((k) => {
     limbOffset: LIMB_OFFSET2 * k
   };
 });
-function buildPoses4({ mood }) {
-  const { x, y, vx, vy } = roam(WAYPOINTS3, mood, FRAMES5);
+function buildPoses5({ mood }) {
+  const { x, y, vx, vy } = roam(WAYPOINTS3, mood, FRAMES6);
   const yaw = yawFromTravel(vx, REST_YAW2, 0.7, 7);
   const pitch = smooth(vy.map((v) => clamp(-v * 0.24, -0.3, 0.3)), 9);
   const climb = smooth(vy.map((v) => clamp(-v / 1.2, -1, 1)), 9);
   const flap = cumulativePhase(climb.map((c) => 1 + 0.4 * c), cyclesFor(mood, FLAP_CYCLES));
   const sway = cyclesFor(mood, SWAY_CYCLES);
   const lift = mood === "resting" ? 0.55 : 0.75;
-  const blinks = blinkFrames(mood, [28, 36, 128], FRAMES5);
-  return Array.from({ length: FRAMES5 }, (_, i) => ({
-    t: i / FRAMES5,
+  const blinks = blinkFrames(mood, [28, 36, 128], FRAMES6);
+  return Array.from({ length: FRAMES6 }, (_, i) => ({
+    t: i / FRAMES6,
     x: x[i],
     y: y[i],
     vx: vx[i],
     flap: flap[i],
     lift: clamp(lift + 0.35 * climb[i], 0.45, 1),
-    sway: TAU * sway * i / FRAMES5,
+    sway: TAU * sway * i / FRAMES6,
     blink: blinks.has(i),
     view: { yaw: yaw[i], pitch: pitch[i], elevation: ELEVATION, origin: ORIGIN3 }
   }));
@@ -2697,7 +3370,7 @@ function snoutSparks(poses, traits) {
   const head = HEADS2[traits.stage];
   return Array.from({ length: BURSTS * SPARKS_PER_BURST }, (_, n) => {
     const burst = Math.floor(n / SPARKS_PER_BURST);
-    const birth = (20 + Math.floor(burst * FRAMES5 / BURSTS) + n % SPARKS_PER_BURST * 3) % FRAMES5;
+    const birth = (20 + Math.floor(burst * FRAMES6 / BURSTS) + n % SPARKS_PER_BURST * 3) % FRAMES6;
     const pose = poses[birth];
     const { nose, facing } = placeHead(pose, animatedSpine2(pose, size), head);
     const [ox, oy] = spriteOffset2(pose, size.scale);
@@ -2712,20 +3385,20 @@ function snoutSparks(poses, traits) {
   });
 }
 var prepare4 = perTraits((traits) => {
-  const poses = buildPoses4(traits);
+  const poses = buildPoses5(traits);
   return { poses, embers: snoutSparks(poses, traits) };
 });
 function draw5(index, traits) {
   const { poses, embers } = prepare4(traits);
-  const frame = new Canvas(WIDTH5, HEIGHT5);
-  forEachSpark(embers, index, FRAMES5, (x, y, age) => {
-    if (x >= MARGIN5 && x < WIDTH5 - MARGIN5 && y >= MARGIN5 && y < HEIGHT5 - MARGIN5) {
-      frame.pixels[y * WIDTH5 + x] = age < 0.5 ? C5.fireMid : C5.fireOuter;
+  const frame = new Canvas(WIDTH6, HEIGHT6);
+  forEachSpark(embers, index, FRAMES6, (x, y, age) => {
+    if (x >= MARGIN6 && x < WIDTH6 - MARGIN6 && y >= MARGIN6 && y < HEIGHT6 - MARGIN6) {
+      frame.pixels[y * WIDTH6 + x] = age < 0.5 ? C5.fireMid : C5.fireOuter;
     }
   });
   const pose = poses[index];
   const [ox, oy] = spriteOffset2(pose, SIZES[traits.stage].scale);
-  renderSprite4(pose, traits).stampOnto(frame, ox, oy, MARGIN5);
+  renderSprite4(pose, traits).stampOnto(frame, ox, oy, MARGIN6);
   return frame.pixels;
 }
 var dragon = defineCritter({
@@ -2733,12 +3406,12 @@ var dragon = defineCritter({
   name: "Dragon",
   blurb: "Flaps, soars and turns to look at you, puffing little sparks.",
   alt: "Animated pixel art of a dragon with a spade-tipped tail, flapping its wings as it wanders around the frame",
-  width: WIDTH5,
-  height: HEIGHT5,
-  frames: FRAMES5,
+  width: WIDTH6,
+  height: HEIGHT6,
+  frames: FRAMES6,
   delayMs: 60,
   poster: 46,
-  colourNames: COLOUR_NAMES5,
+  colourNames: COLOUR_NAMES7,
   bodyColour: "body",
   accentColours: ["wingHi", "wing", "wingLo", "wingFar", "wingFarLo", "fireOuter", "fireMid"],
   fixedColours: ["horn", "hornLo", "eye", "white"],
@@ -2821,13 +3494,13 @@ var dragon = defineCritter({
 });
 
 // src/critters/fox.ts
-var WIDTH6 = 180;
-var HEIGHT6 = 120;
-var FRAMES6 = 200;
-var MARGIN6 = 2;
+var WIDTH7 = 180;
+var HEIGHT7 = 120;
+var FRAMES7 = 200;
+var MARGIN7 = 2;
 var LOCAL5 = 96;
 var ORIGIN_X2 = LOCAL5 / 2;
-var GROUND = 70;
+var GROUND2 = 70;
 var TROTS = 16;
 var SWAYS = 3;
 var WAGS = 8;
@@ -2882,7 +3555,7 @@ var BLAZE = [12.5, 19];
 var BLAZE_DEPTH = 2.2;
 var BANDS = [[], [], [-10.5], [-10.5, -4.5]];
 var BAND_HALF = 0.9;
-var COLOUR_NAMES6 = [
+var COLOUR_NAMES8 = [
   "rim",
   "line",
   "body",
@@ -2895,7 +3568,7 @@ var COLOUR_NAMES6 = [
   "white",
   "nose"
 ];
-var C6 = colourIndexes(COLOUR_NAMES6);
+var C6 = colourIndexes(COLOUR_NAMES8);
 function eventAt(mood, i) {
   if (mood === "resting" || i < EVENT_START || i > EVENT_END) return 0;
   return clamp(Math.min(i - EVENT_START, EVENT_END - i) / 4, 0, 1);
@@ -2903,29 +3576,29 @@ function eventAt(mood, i) {
 function sample(values, at) {
   const low = Math.floor(at);
   const f = at - low;
-  return values[(low % FRAMES6 + FRAMES6) % FRAMES6] * (1 - f) + values[((low + 1) % FRAMES6 + FRAMES6) % FRAMES6] * f;
+  return values[(low % FRAMES7 + FRAMES7) % FRAMES7] * (1 - f) + values[((low + 1) % FRAMES7 + FRAMES7) % FRAMES7] * f;
 }
 function holdPath(mood, hold) {
-  const path = roam(WAYPOINTS4, mood, FRAMES6);
+  const path = roam(WAYPOINTS4, mood, FRAMES7);
   const rate = hold.map((h) => 1 - h);
   const total = rate.reduce((sum2, v) => sum2 + v, 0);
-  const progress = new Float64Array(FRAMES6);
+  const progress = new Float64Array(FRAMES7);
   let sum = 0;
-  for (let i = 0; i < FRAMES6; i++) {
-    progress[i] = sum * FRAMES6 / total;
+  for (let i = 0; i < FRAMES7; i++) {
+    progress[i] = sum * FRAMES7 / total;
     sum += rate[i];
   }
   const x = progress.map((p) => sample(path.x, p));
   const y = progress.map((p) => sample(path.y, p));
-  const vx = x.map((_, i) => (x[(i + 1) % FRAMES6] - x[(i - 1 + FRAMES6) % FRAMES6]) / 2);
-  const vy = y.map((_, i) => (y[(i + 1) % FRAMES6] - y[(i - 1 + FRAMES6) % FRAMES6]) / 2);
+  const vx = x.map((_, i) => (x[(i + 1) % FRAMES7] - x[(i - 1 + FRAMES7) % FRAMES7]) / 2);
+  const vy = y.map((_, i) => (y[(i + 1) % FRAMES7] - y[(i - 1 + FRAMES7) % FRAMES7]) / 2);
   return { x, y, vx, vy };
 }
 function facingOf(vx) {
-  const out = new Array(FRAMES6).fill(1);
+  const out = new Array(FRAMES7).fill(1);
   let face = 1;
   for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < FRAMES6; i++) {
+    for (let i = 0; i < FRAMES7; i++) {
       if (vx[i] > TURN) face = 1;
       else if (vx[i] < -TURN) face = -1;
       out[i] = face;
@@ -2933,29 +3606,29 @@ function facingOf(vx) {
   }
   return out;
 }
-function buildPoses5({ mood, stage }) {
+function buildPoses6({ mood, stage }) {
   const swing = BALANCE[mood] / STAGE_SCALE[stage];
-  const events = Float64Array.from({ length: FRAMES6 }, (_, i) => eventAt(mood, i));
-  const hold = mood === "steady" ? events : new Float64Array(FRAMES6);
+  const events = Float64Array.from({ length: FRAMES7 }, (_, i) => eventAt(mood, i));
+  const hold = mood === "steady" ? events : new Float64Array(FRAMES7);
   const { x, y, vx, vy } = holdPath(mood, hold);
   const facing = facingOf(vx);
   const step2 = cumulativePhase(
     vx.map((v, i) => 0.3 + Math.hypot(v, vy[i])),
     cyclesFor(mood, TROTS)
   );
-  const blinks = blinkFrames(mood, [40, 96, 172], FRAMES6);
+  const blinks = blinkFrames(mood, [40, 96, 172], FRAMES7);
   const sways = cyclesFor(mood, SWAYS);
   const wags = cyclesFor(mood, WAGS);
   const span = EVENT_END - EVENT_START;
-  return Array.from({ length: FRAMES6 }, (_, i) => {
+  return Array.from({ length: FRAMES7 }, (_, i) => {
     const event = events[i];
     const t = clamp((i - EVENT_START) / span, 0, 1);
     const pouncing = mood === "lively" ? event : 0;
     const tilting = mood === "steady" ? event : 0;
     const stride = STRIDE[mood] * (1 - tilting);
     const balance = swing * Math.cos(step2[i]) * (1 - tilting);
-    const sway = SWAY[mood] * Math.sin(TAU * sways * i / FRAMES6);
-    const wag = WAG[mood] * Math.sin(TAU * wags * i / FRAMES6);
+    const sway = SWAY[mood] * Math.sin(TAU * sways * i / FRAMES7);
+    const wag = WAG[mood] * Math.sin(TAU * wags * i / FRAMES7);
     const swish = 0.22 * tilting * Math.cos(TAU * 2 * t);
     const tail = (0.3 + balance + sway + wag + swish) * (1 - pouncing) + 0.08 * pouncing;
     const flick = swing * Math.sin(step2[i]) * (1 - tilting) * (1 - pouncing);
@@ -2984,7 +3657,7 @@ function placementOf(pose, k) {
     cos: Math.cos(angle),
     sin: Math.sin(angle),
     px: ORIGIN_X2,
-    py: GROUND - (pose.bob + pose.hop) * k
+    py: GROUND2 - (pose.bob + pose.hop) * k
   };
 }
 function toBody(at, x, y) {
@@ -3141,11 +3814,11 @@ function renderSprite5(pose, traits) {
   canvas.strengthenEdges([[C6.line, C6.rim]]);
   return canvas;
 }
-var prepare5 = perTraits(buildPoses5);
+var prepare5 = perTraits(buildPoses6);
 function draw6(index, traits) {
   const pose = prepare5(traits)[index];
-  const frame = new Canvas(WIDTH6, HEIGHT6);
-  renderSprite5(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X2, round(pose.y) - GROUND, MARGIN6);
+  const frame = new Canvas(WIDTH7, HEIGHT7);
+  renderSprite5(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X2, round(pose.y) - GROUND2, MARGIN7);
   return frame.pixels;
 }
 var fox = defineCritter({
@@ -3153,12 +3826,12 @@ var fox = defineCritter({
   name: "Fox",
   blurb: "A blocky fox that trots about swishing its bushy tail. Steady, it stops to tilt its head; lively, it pounces.",
   alt: "Animated pixel art of a chunky, blocky fox with a white-tipped tail trotting around the frame, stopping to tilt its head or leaping in a pounce",
-  width: WIDTH6,
-  height: HEIGHT6,
-  frames: FRAMES6,
+  width: WIDTH7,
+  height: HEIGHT7,
+  frames: FRAMES7,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES6,
+  colourNames: COLOUR_NAMES8,
   bodyColour: "body",
   accentColours: ["sock"],
   fixedColours: ["cream", "creamLo", "eye", "white", "nose"],
@@ -3220,10 +3893,10 @@ var fox = defineCritter({
 });
 
 // src/critters/frog.ts
-var WIDTH7 = 180;
-var HEIGHT7 = 120;
-var FRAMES7 = 200;
-var MARGIN7 = 2;
+var WIDTH8 = 180;
+var HEIGHT8 = 120;
+var FRAMES8 = 200;
+var MARGIN8 = 2;
 var PAD_RX = 22;
 var PAD_RY = 7;
 var BOBS = 3;
@@ -3239,7 +3912,7 @@ var PADS = [
 var NOTCH = [0.5, 2.3, 3.7, 5.4];
 var HOPS_FROM = 148;
 var ARRIVE = 100;
-var SPAN = FRAMES7 - HOPS_FROM + ARRIVE;
+var SPAN = FRAMES8 - HOPS_FROM + ARRIVE;
 var FLIGHT = 10;
 var CROUCH = 4;
 var HOPS = { resting: 0, steady: 4, lively: 8 };
@@ -3273,7 +3946,7 @@ var MARKS3 = [
     [2.2, 21]
   ]
 ];
-var COLOUR_NAMES7 = [
+var COLOUR_NAMES9 = [
   "rim",
   "line",
   "body",
@@ -3292,13 +3965,13 @@ var COLOUR_NAMES7 = [
   "padLo",
   "water"
 ];
-var C7 = colourIndexes(COLOUR_NAMES7);
-var smoothstep = (t) => t * t * (3 - 2 * t);
+var C7 = colourIndexes(COLOUR_NAMES9);
+var smoothstep2 = (t) => t * t * (3 - 2 * t);
 var squash = (since) => since < 4 ? -(1 - since / 4) : 0;
 function stanceAt(index, hops) {
   const sit = (stretch, heading = false) => ({ from: 0, to: 0, t: -1, stretch, heading });
   if (hops === 0) return sit(0);
-  const u = (index - HOPS_FROM + FRAMES7) % FRAMES7;
+  const u = (index - HOPS_FROM + FRAMES8) % FRAMES8;
   if (u >= SPAN) return sit(squash(u - SPAN));
   const length = SPAN / hops;
   const j = Math.floor(u / length);
@@ -3313,34 +3986,34 @@ function stanceAt(index, hops) {
   const t = (w - leave) / FLIGHT;
   return { from, to, t, stretch: clamp(2 * Math.sin(Math.PI * t) - 0.6, -0.6, 1), heading: true };
 }
-function buildPoses6(traits) {
+function buildPoses7(traits) {
   const k = STAGE_SCALE[traits.stage];
   const { mood } = traits;
   const hops = HOPS[mood];
-  const drift = roam(DRIFT, mood, FRAMES7);
+  const drift = roam(DRIFT, mood, FRAMES8);
   const bobs = cyclesFor(mood, BOBS);
   const breaths = cyclesFor(mood, BREATHS2);
   const glances = cyclesFor(mood, GLANCES);
   const buzz = cyclesFor(mood, BUZZ);
-  const blinks = blinkFrames(mood, [20, 66, 176], FRAMES7);
+  const blinks = blinkFrames(mood, [20, 66, 176], FRAMES8);
   const padAt = (pad, i) => [
     PADS[pad][0],
-    PADS[pad][1] + 1 + round(Math.sin(TAU * bobs * i / FRAMES7 + pad * 1.9))
+    PADS[pad][1] + 1 + round(Math.sin(TAU * bobs * i / FRAMES8 + pad * 1.9))
   ];
   const hoverAt = (i) => {
-    const a = TAU * buzz * i / FRAMES7;
+    const a = TAU * buzz * i / FRAMES8;
     const r = 2 + 1.2 * k;
     return [PADS[0][0] - 20 * k + drift.x[i] + r * Math.cos(a), PADS[0][1] - 26 * k + drift.y[i] + 0.7 * r * Math.sin(a)];
   };
   const flyAt = (i) => {
     const hover = hoverAt(i);
     if (i >= FLY_HOVER) return hover;
-    const e = smoothstep((i - FLY_ENTER) / (FLY_HOVER - FLY_ENTER));
+    const e = smoothstep2((i - FLY_ENTER) / (FLY_HOVER - FLY_ENTER));
     return [FLY_START[0] + (hover[0] - FLY_START[0]) * e, FLY_START[1] + (hover[1] - FLY_START[1]) * e];
   };
   const [hx, hy] = flyAt(TONGUE_HIT);
   const caught = [round(hx), round(hy)];
-  const poses = Array.from({ length: FRAMES7 }, (_, i) => {
+  const poses = Array.from({ length: FRAMES8 }, (_, i) => {
     const stance = stanceAt(i, hops);
     let x;
     let y;
@@ -3352,7 +4025,7 @@ function buildPoses6(traits) {
       x = x0 + (x1 - x0) * stance.t;
       y = y0 + (y1 - y0) * stance.t - (8 + 3 * k) * 4 * stance.t * (1 - stance.t);
     }
-    const glance = Math.sin(TAU * glances * i / FRAMES7);
+    const glance = Math.sin(TAU * glances * i / FRAMES8);
     let look = [glance > 0.6 ? 1 : glance < -0.6 ? -1 : 0, 0];
     if (stance.heading) {
       const dx = PADS[stance.to][0] - PADS[stance.from][0];
@@ -3383,7 +4056,7 @@ function buildPoses6(traits) {
       look,
       mouth: out ? 1 : half ? 0.5 : 0,
       gulp,
-      breath: Math.sin(TAU * breaths * i / FRAMES7),
+      breath: Math.sin(TAU * breaths * i / FRAMES8),
       shut: blinks.has(i) || gulp > 0.35,
       tongue,
       fly,
@@ -3408,16 +4081,16 @@ function ellipse3(mask, cx, cy, rx, ry) {
   return mask;
 }
 function drawBubbles(canvas, bubbles2, index) {
-  forEachSpark(bubbles2, index, FRAMES7, (x, y, age) => {
+  forEachSpark(bubbles2, index, FRAMES8, (x, y, age) => {
     const dots = age < 0.5 ? [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] : [[x, y]];
     for (const [px, py] of dots) {
-      if (px >= MARGIN7 && px < WIDTH7 - MARGIN7 && py >= MARGIN7 && py < HEIGHT7 - MARGIN7) canvas.pixels[py * WIDTH7 + px] = C7.water;
+      if (px >= MARGIN8 && px < WIDTH8 - MARGIN8 && py >= MARGIN8 && py < HEIGHT8 - MARGIN8) canvas.pixels[py * WIDTH8 + px] = C7.water;
     }
   });
 }
 function drawPad(canvas, pad, index, bobs) {
   const [cx, baseY] = PADS[pad];
-  const cy = baseY + round(Math.sin(TAU * bobs * index / FRAMES7 + pad * 1.9));
+  const cy = baseY + round(Math.sin(TAU * bobs * index / FRAMES8 + pad * 1.9));
   const shape = ellipse3(canvas.mask(), cx, cy, PAD_RX, PAD_RY);
   for (let y = cy - PAD_RY; y <= cy + PAD_RY; y++) {
     for (let x = cx - PAD_RX; x <= cx + PAD_RX; x++) {
@@ -3591,12 +4264,12 @@ function drawFly(canvas, x, y, flap) {
   for (const [dx, dy] of bug) {
     const px = x + dx;
     const py = y + dy;
-    if (px >= MARGIN7 && px < WIDTH7 - MARGIN7 && py >= MARGIN7 && py < HEIGHT7 - MARGIN7) canvas.pixels[py * WIDTH7 + px] = C7.bug;
+    if (px >= MARGIN8 && px < WIDTH8 - MARGIN8 && py >= MARGIN8 && py < HEIGHT8 - MARGIN8) canvas.pixels[py * WIDTH8 + px] = C7.bug;
   }
 }
 var bubbles = makeSparks(
   BUBBLES2,
-  FRAMES7,
+  FRAMES8,
   (birth) => {
     const [px, py] = PADS[birth % PADS.length];
     const side = Math.floor(birth / PADS.length) % 2 === 0 ? -1 : 1;
@@ -3604,12 +4277,12 @@ var bubbles = makeSparks(
   },
   { life: [12, 26], vx: [-0.04, 0.04], vy: [-0.9, -0.5] }
 );
-var prepare6 = perTraits(buildPoses6);
+var prepare6 = perTraits(buildPoses7);
 function draw7(index, traits) {
   const { poses, caught } = prepare6(traits);
   const pose = poses[index];
   const k = STAGE_SCALE[traits.stage];
-  const canvas = new Canvas(WIDTH7, HEIGHT7);
+  const canvas = new Canvas(WIDTH8, HEIGHT8);
   const bobs = cyclesFor(traits.mood, BOBS);
   drawBubbles(canvas, bubbles, index);
   PADS.forEach((_, pad) => drawPad(canvas, pad, index, bobs));
@@ -3625,12 +4298,12 @@ var frog = defineCritter({
   name: "Frog",
   blurb: "Hops between lily pads, and once a loop flicks its tongue at a passing fly.",
   alt: "Animated pixel art of a round frog with big eyes hopping between lily pads and catching a fly with its tongue",
-  width: WIDTH7,
-  height: HEIGHT7,
-  frames: FRAMES7,
+  width: WIDTH8,
+  height: HEIGHT8,
+  frames: FRAMES8,
   delayMs: 60,
   poster: 108,
-  colourNames: COLOUR_NAMES7,
+  colourNames: COLOUR_NAMES9,
   bodyColour: "body",
   accentColours: ["spot"],
   fixedColours: ["eye", "white", "blush", "mouth", "tongue", "bug", "pad", "padLo", "water"],
@@ -3710,10 +4383,10 @@ var frog = defineCritter({
 });
 
 // src/critters/ghost.ts
-var WIDTH8 = 180;
-var HEIGHT8 = 120;
-var FRAMES8 = 200;
-var MARGIN8 = 2;
+var WIDTH9 = 180;
+var HEIGHT9 = 120;
+var FRAMES9 = 200;
+var MARGIN9 = 2;
 var BOBS2 = 6;
 var HEM_CYCLES = 16;
 var SPARKLES = 26;
@@ -3749,25 +4422,25 @@ var MARKS4 = [
   ]
 ];
 var EYE_GAP2 = [4, 5, 5, 6];
-var COLOUR_NAMES8 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
-var C8 = colourIndexes(COLOUR_NAMES8);
-function buildPoses7({ mood, stage }) {
+var COLOUR_NAMES10 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
+var C8 = colourIndexes(COLOUR_NAMES10);
+function buildPoses8({ mood, stage }) {
   const k = STAGE_SCALE[stage];
-  const { x, y, vx } = roam(WAYPOINTS5, mood, FRAMES8);
+  const { x, y, vx } = roam(WAYPOINTS5, mood, FRAMES9);
   const look = smooth(vx.map((v) => clamp(v * 3.4, -4.5 * k, 4.5 * k)), 13);
   const lean = smooth(vx.map((v) => clamp(v * 1.8, -3 * k, 3 * k)), 21);
-  const blinks = blinkFrames(mood, [30, 60, 170], FRAMES8);
+  const blinks = blinkFrames(mood, [30, 60, 170], FRAMES9);
   const bobs = cyclesFor(mood, BOBS2);
   const hem = cyclesFor(mood, HEM_CYCLES);
-  return Array.from({ length: FRAMES8 }, (_, i) => {
+  return Array.from({ length: FRAMES9 }, (_, i) => {
     const edge = Math.min(i - BOO_START, BOO_END - i);
     const boo = i >= BOO_START && i <= BOO_END ? clamp(edge / 4, 0, 1) : 0;
     return {
       x: x[i],
-      y: y[i] + 2.4 * k * Math.sin(TAU * bobs * i / FRAMES8),
+      y: y[i] + 2.4 * k * Math.sin(TAU * bobs * i / FRAMES9),
       look: look[i],
       lean: lean[i],
-      hem: TAU * hem * i / FRAMES8,
+      hem: TAU * hem * i / FRAMES9,
       boo,
       blink: blinks.has(i)
     };
@@ -3850,7 +4523,7 @@ function drawFace3(canvas, pose, body, k, stage) {
     canvas.fill(mouth, C8.line);
   }
 }
-function drawMarks2(canvas, pose, k, marks) {
+function drawMarks3(canvas, pose, k, marks) {
   const spots = canvas.mask();
   for (const [dx, dy] of MARKS4[marks]) {
     const x = ORIGIN4 + round(dx * k) + round(pose.look / 2);
@@ -3864,7 +4537,7 @@ function renderSprite6(pose, traits) {
   const canvas = new Canvas(LOCAL6, LOCAL6);
   const body = drawBody5(canvas, pose, k);
   drawArms(canvas, pose, k);
-  drawMarks2(canvas, pose, k, traits.marks);
+  drawMarks3(canvas, pose, k, traits.marks);
   drawFace3(canvas, pose, body, k, traits.stage);
   canvas.strengthenEdges([[C8.line, C8.rim]]);
   return canvas;
@@ -3874,10 +4547,10 @@ function spriteOffset3(pose) {
 }
 var prepare7 = perTraits((traits) => {
   const k = STAGE_SCALE[traits.stage];
-  const poses = buildPoses7(traits);
+  const poses = buildPoses8(traits);
   const sparkles = makeSparks(
     SPARKLES,
-    FRAMES8,
+    FRAMES9,
     (birth) => {
       const pose = poses[birth];
       const side = birth % 2 === 0 ? -1 : 1;
@@ -3889,8 +4562,8 @@ var prepare7 = perTraits((traits) => {
 });
 function draw8(index, traits) {
   const { poses, sparkles } = prepare7(traits);
-  const frame = new Canvas(WIDTH8, HEIGHT8);
-  forEachSpark(sparkles, index, FRAMES8, (x, y, age) => {
+  const frame = new Canvas(WIDTH9, HEIGHT9);
+  forEachSpark(sparkles, index, FRAMES9, (x, y, age) => {
     const dots = age < 0.5 ? [
       [x, y],
       [x - 1, y],
@@ -3899,14 +4572,14 @@ function draw8(index, traits) {
       [x, y + 1]
     ] : [[x, y]];
     for (const [px, py] of dots) {
-      if (px >= MARGIN8 && px < WIDTH8 - MARGIN8 && py >= MARGIN8 && py < HEIGHT8 - MARGIN8) {
-        frame.pixels[py * WIDTH8 + px] = C8.sparkle;
+      if (px >= MARGIN9 && px < WIDTH9 - MARGIN9 && py >= MARGIN9 && py < HEIGHT9 - MARGIN9) {
+        frame.pixels[py * WIDTH9 + px] = C8.sparkle;
       }
     }
   });
   const pose = poses[index];
   const [ox, oy] = spriteOffset3(pose);
-  renderSprite6(pose, traits).stampOnto(frame, ox, oy, MARGIN8);
+  renderSprite6(pose, traits).stampOnto(frame, ox, oy, MARGIN9);
   return frame.pixels;
 }
 var ghost = defineCritter({
@@ -3914,12 +4587,12 @@ var ghost = defineCritter({
   name: "Ghost",
   blurb: "Floats about, leaves sparkles, and stops once a loop to say boo.",
   alt: "Animated pixel art of a friendly ghost floating around the frame, leaving sparkles and stopping to say boo",
-  width: WIDTH8,
-  height: HEIGHT8,
-  frames: FRAMES8,
+  width: WIDTH9,
+  height: HEIGHT9,
+  frames: FRAMES9,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES8,
+  colourNames: COLOUR_NAMES10,
   bodyColour: "body",
   accentColours: ["sparkle"],
   fixedColours: ["eye", "white", "blush"],
@@ -3978,10 +4651,10 @@ var ghost = defineCritter({
 });
 
 // src/critters/jellyfish.ts
-var WIDTH9 = 180;
-var HEIGHT9 = 120;
-var FRAMES9 = 200;
-var MARGIN9 = 2;
+var WIDTH10 = 180;
+var HEIGHT10 = 120;
+var FRAMES10 = 200;
+var MARGIN10 = 2;
 var PULSES = 8;
 var MOTES = 30;
 var LOCAL7 = 110;
@@ -4000,7 +4673,7 @@ var WAYPOINTS6 = [
   [52, 58]
 ];
 var STRIPES = [12, -12, 9];
-var COLOUR_NAMES9 = [
+var COLOUR_NAMES11 = [
   "rim",
   "line",
   "bell",
@@ -4017,15 +4690,15 @@ var COLOUR_NAMES9 = [
   "blush",
   "mote"
 ];
-var C9 = colourIndexes(COLOUR_NAMES9);
-function buildPoses8({ mood, stage }) {
+var C9 = colourIndexes(COLOUR_NAMES11);
+function buildPoses9({ mood, stage }) {
   const k = STAGE_SCALE[stage];
-  const { x, y, vx } = roam(WAYPOINTS6, mood, FRAMES9);
+  const { x, y, vx } = roam(WAYPOINTS6, mood, FRAMES10);
   const tilt = smooth(vx.map((v) => clamp(v * 0.35, -0.3, 0.3)), 15);
-  const blinks = blinkFrames(mood, [40, 120], FRAMES9);
+  const blinks = blinkFrames(mood, [40, 120], FRAMES10);
   const pulses = cyclesFor(mood, PULSES);
-  return Array.from({ length: FRAMES9 }, (_, i) => {
-    const phase = TAU * pulses * i / FRAMES9;
+  return Array.from({ length: FRAMES10 }, (_, i) => {
+    const phase = TAU * pulses * i / FRAMES10;
     const squeeze = 0.5 - 0.5 * Math.cos(phase + 0.6 * Math.sin(phase));
     return {
       x: x[i],
@@ -4112,25 +4785,25 @@ function drawBell(canvas, pose, traits, k) {
   canvas.fill(bell.minus(bell.moved(-1, 2)), C9.bellHi);
   const cos = Math.cos(pose.tilt);
   const sin = Math.sin(pose.tilt);
-  const place = (x, y) => [
+  const place2 = (x, y) => [
     round(ORIGIN5 + x * cos - y * sin),
     round(TOP2 + x * sin + y * cos)
   ];
   const wide = 1 - 0.18 * pose.squeeze;
   const inner = canvas.mask();
-  const [ix, iy] = place(0, (-8 - 2 * pose.squeeze) * k);
+  const [ix, iy] = place2(0, (-8 - 2 * pose.squeeze) * k);
   inner.addDisc(ix, iy, 7.2 * wide * k);
   canvas.fill(inner.and(bell), C9.inner);
   const spots = canvas.mask();
   for (const dx of [-5.2, -1.8, 1.8, 5.2]) {
-    const [sx, sy] = place(dx * wide * k, (-10 - 2 * pose.squeeze + Math.abs(dx) * 0.5) * k);
+    const [sx, sy] = place2(dx * wide * k, (-10 - 2 * pose.squeeze + Math.abs(dx) * 0.5) * k);
     spots.addDisc(sx, sy, 1.5 * k);
   }
   canvas.fill(spots.and(bell), C9.spot);
   const stripes = canvas.mask();
   for (const across of STRIPES.slice(0, traits.marks)) {
-    const [x0, y0] = place(across * wide * k, -9.5 * k);
-    const [x1, y1] = place(across * wide * k, -4 * k);
+    const [x0, y0] = place2(across * wide * k, -9.5 * k);
+    const [x1, y1] = place2(across * wide * k, -4 * k);
     for (let thick = 0; thick < 2; thick++) {
       stripes.addLine([
         [x0 + thick, y0],
@@ -4141,7 +4814,7 @@ function drawBell(canvas, pose, traits, k) {
   canvas.fill(stripes.and(bell), C9.spot);
   const face = canvas.mask();
   const eye = (dx) => {
-    const [ex, ey] = place(dx * wide * k, -3.4 * k);
+    const [ex, ey] = place2(dx * wide * k, -3.4 * k);
     if (pose.blink) {
       face.addPixel(ex - 1, ey + 1).addPixel(ex, ey + 1);
     } else {
@@ -4158,12 +4831,12 @@ function drawBell(canvas, pose, traits, k) {
   }
   const blush = canvas.mask();
   for (const dx of [-10, 10]) {
-    const [bx, by] = place(dx * wide * k, -1.4 * k);
+    const [bx, by] = place2(dx * wide * k, -1.4 * k);
     blush.addPixel(bx - 1, by).addPixel(bx, by).addPixel(bx + 1, by);
   }
   canvas.fill(blush.and(bell), C9.blush);
   const smile = canvas.mask();
-  const [mx, my] = place(0, -1.6 * k);
+  const [mx, my] = place2(0, -1.6 * k);
   smile.addPixel(mx - 2, my).addPixel(mx - 1, my + 1).addPixel(mx, my + 1).addPixel(mx + 1, my + 1).addPixel(mx + 2, my);
   canvas.fill(smile, C9.line);
 }
@@ -4181,10 +4854,10 @@ function spriteOffset4(pose) {
 }
 var prepare8 = perTraits((traits) => {
   const k = STAGE_SCALE[traits.stage];
-  const poses = buildPoses8(traits);
+  const poses = buildPoses9(traits);
   const motes = makeSparks(
     MOTES,
-    FRAMES9,
+    FRAMES10,
     (birth) => {
       const pose = poses[birth];
       const [ox, oy] = spriteOffset4(pose);
@@ -4197,15 +4870,15 @@ var prepare8 = perTraits((traits) => {
 });
 function draw9(index, traits) {
   const { poses, motes } = prepare8(traits);
-  const frame = new Canvas(WIDTH9, HEIGHT9);
-  forEachSpark(motes, index, FRAMES9, (x, y) => {
-    if (x >= MARGIN9 && x < WIDTH9 - MARGIN9 && y >= MARGIN9 && y < HEIGHT9 - MARGIN9) {
-      frame.pixels[y * WIDTH9 + x] = C9.mote;
+  const frame = new Canvas(WIDTH10, HEIGHT10);
+  forEachSpark(motes, index, FRAMES10, (x, y) => {
+    if (x >= MARGIN10 && x < WIDTH10 - MARGIN10 && y >= MARGIN10 && y < HEIGHT10 - MARGIN10) {
+      frame.pixels[y * WIDTH10 + x] = C9.mote;
     }
   });
   const pose = poses[index];
   const [ox, oy] = spriteOffset4(pose);
-  renderSprite7(pose, traits).stampOnto(frame, ox, oy, MARGIN9);
+  renderSprite7(pose, traits).stampOnto(frame, ox, oy, MARGIN10);
   return frame.pixels;
 }
 var jellyfish = defineCritter({
@@ -4213,12 +4886,12 @@ var jellyfish = defineCritter({
   name: "Jellyfish",
   blurb: "Pulses gently across the frame, shedding little specks of glow.",
   alt: "Animated pixel art of a smiling jellyfish pulsing as it drifts around the frame, trailing long tentacles",
-  width: WIDTH9,
-  height: HEIGHT9,
-  frames: FRAMES9,
+  width: WIDTH10,
+  height: HEIGHT10,
+  frames: FRAMES10,
   delayMs: 60,
   poster: 24,
-  colourNames: COLOUR_NAMES9,
+  colourNames: COLOUR_NAMES11,
   bodyColour: "bell",
   accentColours: ["spot", "arm", "armLo", "tentacle", "tentacleLo", "mote"],
   fixedColours: ["eye", "white", "blush"],
@@ -4292,10 +4965,10 @@ var jellyfish = defineCritter({
 });
 
 // src/critters/mushroom.ts
-var WIDTH10 = 180;
-var HEIGHT10 = 120;
-var FRAMES10 = 200;
-var MARGIN10 = 2;
+var WIDTH11 = 180;
+var HEIGHT11 = 120;
+var FRAMES11 = 200;
+var MARGIN11 = 2;
 var HOPS2 = 8;
 var BREATHS3 = 7;
 var SWAYS2 = 5;
@@ -4320,7 +4993,7 @@ var PEAK = 114;
 var LAND = 122;
 var SETTLED = 132;
 var BURST = 111;
-var GLOW_FROM = 106;
+var GLOW_FROM2 = 106;
 var GLOW_TO = 128;
 var WAYPOINTS7 = [
   [44, 56],
@@ -4352,7 +5025,7 @@ var MARKS5 = [
   ]
 ];
 var EYE_GAP3 = [1, 2, 2, 3];
-var COLOUR_NAMES10 = [
+var COLOUR_NAMES12 = [
   "rim",
   "line",
   "cap",
@@ -4369,52 +5042,52 @@ var COLOUR_NAMES10 = [
   "mouth",
   "spore"
 ];
-var C10 = colourIndexes(COLOUR_NAMES10);
-var smoothstep2 = (t) => t * t * (3 - 2 * t);
+var C10 = colourIndexes(COLOUR_NAMES12);
+var smoothstep3 = (t) => t * t * (3 - 2 * t);
 var between = (i, from, to) => clamp((i - from) / (to - from), 0, 1);
 function holdAt(i) {
-  return smoothstep2(between(i, HOLD_FROM - HOLD_EASE, HOLD_FROM)) * (1 - smoothstep2(between(i, HOLD_TO, HOLD_TO + HOLD_EASE)));
+  return smoothstep3(between(i, HOLD_FROM - HOLD_EASE, HOLD_FROM)) * (1 - smoothstep3(between(i, HOLD_TO, HOLD_TO + HOLD_EASE)));
 }
 function puffAt(i) {
   if (i < CROUCH2 || i >= SETTLED) return { tall: 1, lift: 0 };
-  if (i < LAUNCH) return { tall: 1 - 0.22 * smoothstep2(between(i, CROUCH2, LAUNCH)), lift: 0 };
+  if (i < LAUNCH) return { tall: 1 - 0.22 * smoothstep3(between(i, CROUCH2, LAUNCH)), lift: 0 };
   if (i < PEAK) {
     const t2 = between(i, LAUNCH, PEAK);
-    return { tall: 0.78 + 0.4 * smoothstep2(t2), lift: 1 - (1 - t2) ** 2 };
+    return { tall: 0.78 + 0.4 * smoothstep3(t2), lift: 1 - (1 - t2) ** 2 };
   }
   if (i < LAND) {
     const t2 = between(i, PEAK, LAND);
-    return { tall: 1.18 - 0.3 * smoothstep2(t2), lift: 1 - t2 * t2 };
+    return { tall: 1.18 - 0.3 * smoothstep3(t2), lift: 1 - t2 * t2 };
   }
   const t = between(i, LAND, SETTLED);
   return { tall: 1 - 0.12 * Math.cos(t * TAU * 1.5) * (1 - t), lift: 0 };
 }
-function buildPoses9({ mood, stage }) {
+function buildPoses10({ mood, stage }) {
   const k = STAGE_SCALE[stage];
-  const roamed = roam(WAYPOINTS7, mood, FRAMES10);
+  const roamed = roam(WAYPOINTS7, mood, FRAMES11);
   const x = roamed.x.map((v, i) => v + (ANCHOR[0] - v) * holdAt(i));
   const y = roamed.y.map((v, i) => v + (ANCHOR[1] - v) * holdAt(i));
-  const vx = x.map((_, i) => (x[(i + 1) % FRAMES10] - x[(i + FRAMES10 - 1) % FRAMES10]) / 2);
+  const vx = x.map((_, i) => (x[(i + 1) % FRAMES11] - x[(i + FRAMES11 - 1) % FRAMES11]) / 2);
   const look = smooth(vx.map((v) => clamp(v * 2.4, -2 * k, 2 * k)), 13);
   const lean = smooth(vx.map((v) => clamp(v * 1.2, -2 * k, 2 * k)), 21);
-  const blinks = blinkFrames(mood, [30, 62, 170], FRAMES10);
+  const blinks = blinkFrames(mood, [30, 62, 170], FRAMES11);
   const hops = cyclesFor(mood, HOPS2);
   const breaths = cyclesFor(mood, BREATHS3);
   const sways = cyclesFor(mood, SWAYS2);
-  return Array.from({ length: FRAMES10 }, (_, i) => {
+  return Array.from({ length: FRAMES11 }, (_, i) => {
     const free = 1 - holdAt(i);
-    const phase = hops * i / FRAMES10;
+    const phase = hops * i / FRAMES11;
     const air = 4 * (phase % 1) * (1 - phase % 1);
     const puff = puffAt(i);
     return {
       x: x[i],
-      y: y[i] - free * 6 * k * air - puff.lift * 7 * k + 0.9 * k * Math.sin(TAU * sways * i / FRAMES10),
+      y: y[i] - free * 6 * k * air - puff.lift * 7 * k + 0.9 * k * Math.sin(TAU * sways * i / FRAMES11),
       look: look[i],
       lean: lean[i],
-      tall: (1 + free * (0.1 * (2 * Math.sqrt(air) - 1)) + 0.035 * Math.sin(TAU * breaths * i / FRAMES10)) * puff.tall,
+      tall: (1 + free * (0.1 * (2 * Math.sqrt(air) - 1)) + 0.035 * Math.sin(TAU * breaths * i / FRAMES11)) * puff.tall,
       squeeze: i >= CROUCH2 + 2 && i < BURST,
       open: i >= LAUNCH && i < LAND,
-      glow: i >= GLOW_FROM && i < GLOW_TO,
+      glow: i >= GLOW_FROM2 && i < GLOW_TO,
       blink: blinks.has(i),
       twinkle: i % 2 === 0
     };
@@ -4481,12 +5154,12 @@ function drawSpots(canvas, pose, cap, k, marks) {
   const sx = 1 / Math.sqrt(pose.tall);
   const shift = round(pose.lean);
   const spots = canvas.mask();
-  const place = (across2, up2, rx, ry) => {
+  const place2 = (across2, up2, rx, ry) => {
     const row = base - (base - up2 * k) * pose.tall;
     addEllipse(spots, ORIGIN6 + across2 * k * sx + shift, ORIGIN6 + row, Math.max(1.2, rx * k) * sx, Math.max(1, ry * k * pose.tall));
   };
-  for (const [across2, up2, rx, ry] of SPOTS) place(across2, up2, rx, ry);
-  for (const [across2, up2] of MARKS5[marks]) place(across2, up2, 1.1, 0.9);
+  for (const [across2, up2, rx, ry] of SPOTS) place2(across2, up2, rx, ry);
+  for (const [across2, up2] of MARKS5[marks]) place2(across2, up2, 1.1, 0.9);
   const inside = cap.minus(cap.grown().minus(cap)).minus(cap.minus(cap.moved(-1, -1))).minus(cap.minus(cap.moved(1, 1)));
   const visible = spots.and(inside);
   if (pose.glow) {
@@ -4580,10 +5253,10 @@ function burstAt(spore, age) {
 }
 var prepare9 = perTraits((traits) => {
   const k = STAGE_SCALE[traits.stage];
-  const poses = buildPoses9(traits);
+  const poses = buildPoses10(traits);
   const ambient = makeSparks(
     AMBIENT_SPORES,
-    FRAMES10,
+    FRAMES11,
     (birth) => {
       const pose = poses[birth];
       const side = birth % 2 === 0 ? -1 : 1;
@@ -4595,16 +5268,16 @@ var prepare9 = perTraits((traits) => {
 });
 function draw10(index, traits) {
   const { poses, ambient, burst } = prepare9(traits);
-  const frame = new Canvas(WIDTH10, HEIGHT10);
+  const frame = new Canvas(WIDTH11, HEIGHT11);
   const put = (x, y) => {
-    if (x >= MARGIN10 && x < WIDTH10 - MARGIN10 && y >= MARGIN10 && y < HEIGHT10 - MARGIN10) frame.pixels[y * WIDTH10 + x] = C10.spore;
+    if (x >= MARGIN11 && x < WIDTH11 - MARGIN11 && y >= MARGIN11 && y < HEIGHT11 - MARGIN11) frame.pixels[y * WIDTH11 + x] = C10.spore;
   };
-  forEachSpark(ambient, index, FRAMES10, (x, y, age) => {
+  forEachSpark(ambient, index, FRAMES11, (x, y, age) => {
     put(x, y);
     if (age < 0.5) put(x, y - 1);
   });
   for (const spore of burst) {
-    const age = (index - spore.birth + FRAMES10) % FRAMES10;
+    const age = (index - spore.birth + FRAMES11) % FRAMES11;
     if (age >= spore.life) continue;
     const [x, y] = burstAt(spore, age);
     put(x, y);
@@ -4630,7 +5303,7 @@ function draw10(index, traits) {
   }
   const pose = poses[index];
   const [ox, oy] = spriteOffset5(pose);
-  renderSprite8(pose, traits).stampOnto(frame, ox, oy, MARGIN10);
+  renderSprite8(pose, traits).stampOnto(frame, ox, oy, MARGIN11);
   return frame.pixels;
 }
 var mushroom = defineCritter({
@@ -4638,12 +5311,12 @@ var mushroom = defineCritter({
   name: "Mushroom",
   blurb: "Hops about, and once a loop stops to puff out a cloud of sparkly spores.",
   alt: "Animated pixel art of a mushroom with a spotted cap hopping around the frame, then stopping to puff out a cloud of sparkly spores",
-  width: WIDTH10,
-  height: HEIGHT10,
-  frames: FRAMES10,
+  width: WIDTH11,
+  height: HEIGHT11,
+  frames: FRAMES11,
   delayMs: 60,
   poster: 118,
-  colourNames: COLOUR_NAMES10,
+  colourNames: COLOUR_NAMES12,
   bodyColour: "cap",
   accentColours: ["spot", "spotHi", "spore"],
   fixedColours: ["stem", "stemHi", "stemLo", "eye", "white", "blush", "mouth"],
@@ -4717,14 +5390,14 @@ var mushroom = defineCritter({
 });
 
 // src/critters/penguin.ts
-var WIDTH11 = 180;
-var HEIGHT11 = 120;
-var FRAMES11 = 200;
-var MARGIN11 = 2;
-var STEPS = 18;
+var WIDTH12 = 180;
+var HEIGHT12 = 120;
+var FRAMES12 = 200;
+var MARGIN12 = 2;
+var STEPS2 = 18;
 var LOCAL9 = 96;
 var ORIGIN_X3 = LOCAL9 / 2;
-var GROUND2 = 72;
+var GROUND3 = 72;
 var ROCK = 0.13;
 var CHEER_START = 116;
 var CHEER_END = 146;
@@ -4773,7 +5446,7 @@ var MARKS6 = [
     [0, -12]
   ]
 ];
-var COLOUR_NAMES11 = [
+var COLOUR_NAMES13 = [
   "rim",
   "line",
   "body",
@@ -4788,7 +5461,7 @@ var COLOUR_NAMES11 = [
   "blush",
   "snow"
 ];
-var C11 = colourIndexes(COLOUR_NAMES11);
+var C11 = colourIndexes(COLOUR_NAMES13);
 function cheerAt(mood, i) {
   if (mood === "resting" || i < CHEER_START || i > CHEER_END) return 0;
   return clamp(Math.min(i - CHEER_START, CHEER_END - i) / 4, 0, 1);
@@ -4800,42 +5473,42 @@ function sample2(values, at) {
   return values[(low % n + n) % n] * (1 - f) + values[((low + 1) % n + n) % n] * f;
 }
 function walkPath(mood, cheer) {
-  const path = roam(WAYPOINTS8, mood, FRAMES11);
+  const path = roam(WAYPOINTS8, mood, FRAMES12);
   const rate = cheer.map((c) => 1 - c);
   const total = rate.reduce((sum2, v) => sum2 + v, 0);
-  const progress = new Float64Array(FRAMES11);
+  const progress = new Float64Array(FRAMES12);
   let sum = 0;
-  for (let i = 0; i < FRAMES11; i++) {
-    progress[i] = sum * FRAMES11 / total;
+  for (let i = 0; i < FRAMES12; i++) {
+    progress[i] = sum * FRAMES12 / total;
     sum += rate[i];
   }
   const x = progress.map((p) => sample2(path.x, p));
   const y = progress.map((p) => sample2(path.y, p));
-  const vx = new Float64Array(FRAMES11);
-  const vy = new Float64Array(FRAMES11);
-  for (let i = 0; i < FRAMES11; i++) {
-    const next = (i + 1) % FRAMES11;
-    const previous = (i - 1 + FRAMES11) % FRAMES11;
+  const vx = new Float64Array(FRAMES12);
+  const vy = new Float64Array(FRAMES12);
+  for (let i = 0; i < FRAMES12; i++) {
+    const next = (i + 1) % FRAMES12;
+    const previous = (i - 1 + FRAMES12) % FRAMES12;
     vx[i] = (x[next] - x[previous]) / 2;
     vy[i] = (y[next] - y[previous]) / 2;
   }
   return { x, y, vx, vy };
 }
-function buildPoses10({ mood }) {
-  const cheers = Float64Array.from({ length: FRAMES11 }, (_, i) => cheerAt(mood, i));
+function buildPoses11({ mood }) {
+  const cheers = Float64Array.from({ length: FRAMES12 }, (_, i) => cheerAt(mood, i));
   const { x, y, vx, vy } = walkPath(mood, cheers);
   const step2 = cumulativePhase(
     vx.map((v, i) => 0.25 + Math.hypot(v, vy[i])),
-    cyclesFor(mood, STEPS)
+    cyclesFor(mood, STEPS2)
   );
   const look = smooth(vx.map((v) => clamp(v * 3, -2, 2)), 13);
-  const blinks = blinkFrames(mood, [24, 70, 168], FRAMES11);
+  const blinks = blinkFrames(mood, [24, 70, 168], FRAMES12);
   const span = CHEER_END - CHEER_START;
   const hops = cyclesFor(mood, HOPS3);
   const flaps = cyclesFor(mood, CHEER_FLAPS);
   const gait = GAIT[mood];
   const swing = SWING[mood];
-  return Array.from({ length: FRAMES11 }, (_, i) => {
+  return Array.from({ length: FRAMES12 }, (_, i) => {
     const cheer = cheers[i];
     const walk = 1 - cheer;
     const s = Math.sin(step2[i]);
@@ -4865,7 +5538,7 @@ function placementOf2(pose, k) {
     cos: Math.cos(pose.rock),
     sin: Math.sin(pose.rock),
     px: ORIGIN_X3,
-    py: GROUND2 - (pose.bob + pose.hop) * k
+    py: GROUND3 - (pose.bob + pose.hop) * k
   };
 }
 function toBody2(at, x, y) {
@@ -4931,7 +5604,7 @@ function drawFeet(canvas, pose, k) {
   for (const [n, side] of [-1, 1].entries()) {
     const foot = canvas.mask();
     const cx = ORIGIN_X3 + side * 5 * k;
-    const cy = GROUND2 + (1 - pose.hop - pose.lift[n]) * k;
+    const cy = GROUND3 + (1 - pose.hop - pose.lift[n]) * k;
     for (let y = Math.floor(cy - 3); y <= cy + 3; y++) {
       for (let x = Math.floor(cx - 6); x <= cx + 6; x++) {
         if (((x - cx) / (4.5 * k)) ** 2 + ((y - cy) / Math.max(1.5, 2.2 * k)) ** 2 <= 1) foot.addPixel(x, y);
@@ -4984,7 +5657,7 @@ function drawFace5(canvas, pose, at, body, stage) {
   canvas.fill(beak.and(body), C11.beak);
   canvas.fill(tip.and(body), C11.beakLo);
 }
-function drawMarks3(canvas, at, belly, marks) {
+function drawMarks4(canvas, at, belly, marks) {
   const spots = canvas.mask();
   for (const [u, v] of MARKS6[marks]) {
     const [sx, sy] = toSprite2(at, u, v);
@@ -5000,7 +5673,7 @@ function renderSprite9(pose, traits) {
   const canvas = new Canvas(LOCAL9, LOCAL9);
   drawFlippers(canvas, pose, at);
   const { body, belly } = drawBody6(canvas, at);
-  drawMarks3(canvas, at, belly, traits.marks);
+  drawMarks4(canvas, at, belly, traits.marks);
   drawFace5(canvas, pose, at, body, traits.stage);
   drawFeet(canvas, pose, k);
   canvas.strengthenEdges([[C11.line, C11.rim]]);
@@ -5015,7 +5688,7 @@ function kickSnow(poses, { mood, stage }) {
   const side = (birth) => Math.abs(across(birth)) > 0.3 ? -Math.sign(across(birth)) : birth % 2 === 0 ? -1 : 1;
   const sparks = makeSparks(
     SNOW[mood],
-    FRAMES11,
+    FRAMES12,
     (birth) => {
       const pose = poses[birth];
       return [pose.x + side(birth) * KICK_OUT * k, pose.y + 1];
@@ -5025,10 +5698,10 @@ function kickSnow(poses, { mood, stage }) {
   return sparks.filter((spark) => poses[spark.birth].walking).map((spark) => ({ ...spark, vx: side(spark.birth) * spark.vx * Math.max(0.4, Math.abs(across(spark.birth))) }));
 }
 function drawSnow(frame, snow, index) {
-  const inside = ([px, py]) => px >= MARGIN11 && px < WIDTH11 - MARGIN11 && py >= MARGIN11 && py < HEIGHT11 - MARGIN11;
-  forEachSpark(snow, index, FRAMES11, (x, y, age) => {
+  const inside = ([px, py]) => px >= MARGIN12 && px < WIDTH12 - MARGIN12 && py >= MARGIN12 && py < HEIGHT12 - MARGIN12;
+  forEachSpark(snow, index, FRAMES12, (x, y, age) => {
     if (age >= 0.6) {
-      if (inside([x, y])) frame.pixels[y * WIDTH11 + x] = C11.snow;
+      if (inside([x, y])) frame.pixels[y * WIDTH12 + x] = C11.snow;
       return;
     }
     const arms = [
@@ -5038,20 +5711,20 @@ function drawSnow(frame, snow, index) {
       [x, y + 1]
     ];
     if (!arms.every(inside)) return;
-    for (const [px, py] of arms) frame.pixels[py * WIDTH11 + px] = C11.snow;
-    frame.pixels[y * WIDTH11 + x] = C11.white;
+    for (const [px, py] of arms) frame.pixels[py * WIDTH12 + px] = C11.snow;
+    frame.pixels[y * WIDTH12 + x] = C11.white;
   });
 }
 var prepare10 = perTraits((traits) => {
-  const poses = buildPoses10(traits);
+  const poses = buildPoses11(traits);
   return { poses, snow: kickSnow(poses, traits) };
 });
 function draw11(index, traits) {
   const { poses, snow } = prepare10(traits);
   const pose = poses[index];
-  const frame = new Canvas(WIDTH11, HEIGHT11);
+  const frame = new Canvas(WIDTH12, HEIGHT12);
   drawSnow(frame, snow, index);
-  renderSprite9(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X3, round(pose.y) - GROUND2, MARGIN11);
+  renderSprite9(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X3, round(pose.y) - GROUND3, MARGIN12);
   return frame.pixels;
 }
 var penguin = defineCritter({
@@ -5059,12 +5732,12 @@ var penguin = defineCritter({
   name: "Penguin",
   blurb: "Waddles about on the ice kicking up snow, and stops once a loop to hop and cheer. Resting, it just shuffles and blinks.",
   alt: "Animated pixel art of a round penguin waddling around the frame, rocking from foot to foot and kicking up snow, then stopping to hop on the spot with its flippers up",
-  width: WIDTH11,
-  height: HEIGHT11,
-  frames: FRAMES11,
+  width: WIDTH12,
+  height: HEIGHT12,
+  frames: FRAMES12,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES11,
+  colourNames: COLOUR_NAMES13,
   bodyColour: "body",
   accentColours: ["beak", "beakLo"],
   fixedColours: ["belly", "bellyLo", "eye", "white", "blush", "snow"],
@@ -5131,11 +5804,140 @@ var penguin = defineCritter({
   draw: draw11
 });
 
+// src/critters/pikachu.ts
+var PIKACHU = {
+  name: "Pikachu",
+  emitter: [9, 16],
+  marks: [17, 14],
+  layers: [
+    {
+      x: 0,
+      y: 6,
+      art: `
+yyyyy.....
+.yyyyy....
+..yyy.....
+.yyy......
+yyyyyy....
+..yyyyy...
+....yyy...
+...yyy....
+..nnnnn...
+...nnn....`
+    },
+    {
+      x: 8,
+      y: 0,
+      art: `
+k................k
+kk..............kk
+kkk............kkk
+.kky..........ykk.
+..yyy........yyy..
+..yyyyyyyyyyyyyy..
+.yyyyyyyyyyyyyyyy.
+.yyWEyyyyyyyyWEyy.
+.yyEEyyyyyyyyEEyy.
+.rryyyyyyoyyyyrry.
+.rryyyyoyoyoyyrry.
+..yyyyyyyyyyyyyy..
+...yyyyyyyyyyyy...
+....yyyyyyyyyy....
+...yyoyyyyyyoyy...
+...yyoyyyyyyoyy...
+...yyyyyyyyyyyy...
+....yyyyyyyyyy....
+...yyy......yyy...`
+    }
+  ]
+};
+var RAICHU = {
+  name: "Raichu",
+  emitter: [9, 13],
+  marks: [19, 18],
+  layers: [
+    {
+      x: 0,
+      y: 2,
+      art: `
+.......nnn
+......nnn.
+.....nnn..
+....nn....
+...nn.....
+..nn......
+..nn......
+...nn.....
+....nn....
+.....nn...
+......nn..
+.......nn.
+........nn
+........nn
+.......nnn`
+    },
+    {
+      x: 8,
+      y: 0,
+      art: `
+nn..................nn
+nnn................nnn
+nnnn..............nnnn
+nnyaa............aaynn
+.nyyaa..........aayyn.
+..aaaaa........aaaaa..
+...aaaaaaaaaaaaaaaa...
+..aaaaaaaaaaaaaaaaaa..
+.aaaaaaaaaaaaaaaaaaaa.
+.aaaWEaaaaaaaaaaWEaaa.
+.aaaEEaaaaaaaaaaEEaaa.
+.aaaaaaaaaoaaaaaaaaaa.
+yyyaaaaaoaoaoaaaaaayyy
+yyyaaaaaaaaaaaaaaaayyy
+.aaaaaaaaaaaaaaaaaaaa.
+..aaaaaaaaaaaaaaaaaa..
+...aaaacccccccccaaa...
+..aaoacccccccccccaoaa.
+..aaoacccccccccccaoaa.
+..aaaacccccccccccaaaa.
+...aaaacccccccccaaaa..
+....aaaaaaaaaaaaaaa...
+...nnnnaa.....aannnn..
+...nnnnn.......nnnnn..`
+    }
+  ]
+};
+var COLOUR_NAMES14 = [...SHARED_COLOURS, "yellow", "tip", "cheek", "brown", "orange", "cream"];
+var fixed3 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", tip: "#2a2230" };
+var pikachu = defineKanto({
+  id: "pikachu",
+  name: "Pikachu",
+  blurb: "Pikachu, then Raichu. Walks about with sparking cheeks and calls down a Thunderbolt once a loop.",
+  alt: "Animated pixel art of Pikachu walking back and forth with sparking cheeks and calling down a Thunderbolt",
+  effect: "electric",
+  stages: [PIKACHU, PIKACHU, PIKACHU, RAICHU],
+  colourNames: COLOUR_NAMES14,
+  key: { y: "yellow", k: "tip", r: "cheek", n: "brown", a: "orange", c: "cream" },
+  poster: 80,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed3, energy: "#d89a00", mark: "#b8508a", yellow: "#f8d030", cheek: "#e83838", brown: "#8a5a28", orange: "#f08830", cream: "#f8e0a0" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed3, energy: "#d89a00", mark: "#3a8fd8", yellow: "#f8b830", cheek: "#e83838", brown: "#6a4020", orange: "#e8a040", cream: "#f8e8b8" }
+    }
+  ]
+});
+
 // src/critters/robot.ts
-var WIDTH12 = 180;
-var HEIGHT12 = 120;
-var FRAMES12 = 200;
-var MARGIN12 = 2;
+var WIDTH13 = 180;
+var HEIGHT13 = 120;
+var FRAMES13 = 200;
+var MARGIN13 = 2;
 var BOBS3 = 6;
 var SWAY_CYCLES2 = 3;
 var GLOW_CYCLES = 5;
@@ -5164,7 +5966,7 @@ var EYE_WIDTH2 = [1, 2, 2, 2];
 var EYE_HEIGHT2 = [2, 3, 3, 4];
 var SMALL_HEART = ["XX.XX", "XXXXX", ".XXX.", "..X.."];
 var BIG_HEART = [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."];
-var COLOUR_NAMES12 = [
+var COLOUR_NAMES15 = [
   "rim",
   "line",
   "body",
@@ -5179,35 +5981,35 @@ var COLOUR_NAMES12 = [
   "glow",
   "glowHi"
 ];
-var C12 = colourIndexes(COLOUR_NAMES12);
-function buildPoses11({ mood, stage }) {
+var C12 = colourIndexes(COLOUR_NAMES15);
+function buildPoses12({ mood, stage }) {
   const k = STAGE_SCALE[stage];
-  const { x, y, vx } = roam(WAYPOINTS9, mood, FRAMES12);
+  const { x, y, vx } = roam(WAYPOINTS9, mood, FRAMES13);
   const look = smooth(vx.map((v) => clamp(v * 3.4, -3 * k, 3 * k)), 13);
   const lean = smooth(vx.map((v) => clamp(v * 1.8, -2 * k, 2 * k)), 21);
-  const blinks = blinkFrames(mood, [30, 60, 170], FRAMES12);
+  const blinks = blinkFrames(mood, [30, 60, 170], FRAMES13);
   const bobs = cyclesFor(mood, BOBS3);
   const sway = cyclesFor(mood, SWAY_CYCLES2);
   const glow = cyclesFor(mood, GLOW_CYCLES);
   const jet = cyclesFor(mood, JET_CYCLES);
   const arm = cyclesFor(mood, ARM_CYCLES);
-  return Array.from({ length: FRAMES12 }, (_, i) => {
+  return Array.from({ length: FRAMES13 }, (_, i) => {
     const beeping = i >= BEEP_START && i <= BEEP_END;
     const progress = beeping ? (i - BEEP_START) / (BEEP_END - BEEP_START) : 0;
     const hop = beeping ? 5 * k * Math.sin(Math.PI * progress) : 0;
     return {
       x: x[i],
-      y: y[i] + 2.4 * k * Math.sin(TAU * bobs * i / FRAMES12) - hop,
+      y: y[i] + 2.4 * k * Math.sin(TAU * bobs * i / FRAMES13) - hop,
       look: look[i],
       lean: lean[i],
       wiggle: beeping ? 1.5 * k * Math.sin(TAU * PINGS * progress) : 0,
-      sway: 1.6 * k * Math.sin(TAU * sway * i / FRAMES12),
+      sway: 1.6 * k * Math.sin(TAU * sway * i / FRAMES13),
       beep: beeping ? clamp(Math.min(i - BEEP_START, BEEP_END - i) / 4, 0, 1) : 0,
       ping: beeping ? progress * PINGS % 1 : -1,
-      jet: TAU * jet * i / FRAMES12,
+      jet: TAU * jet * i / FRAMES13,
       flicker: i % 2 === 0 ? 0 : 1,
-      arm: TAU * arm * i / FRAMES12,
-      lit: beeping || Math.sin(TAU * glow * i / FRAMES12) > 0,
+      arm: TAU * arm * i / FRAMES13,
+      lit: beeping || Math.sin(TAU * glow * i / FRAMES13) > 0,
       blink: blinks.has(i)
     };
   });
@@ -5368,10 +6170,10 @@ function spriteOffset6(pose) {
 }
 var prepare11 = perTraits((traits) => {
   const k = STAGE_SCALE[traits.stage];
-  const poses = buildPoses11(traits);
+  const poses = buildPoses12(traits);
   const sparks = makeSparks(
     SPARKS,
-    FRAMES12,
+    FRAMES13,
     (birth) => {
       const pose = poses[birth];
       return [pose.x + (birth % 5 - 2) * k, pose.y + 24 * k];
@@ -5382,18 +6184,18 @@ var prepare11 = perTraits((traits) => {
 });
 function draw12(index, traits) {
   const { poses, sparks } = prepare11(traits);
-  const frame = new Canvas(WIDTH12, HEIGHT12);
-  forEachSpark(sparks, index, FRAMES12, (x, y, age) => {
+  const frame = new Canvas(WIDTH13, HEIGHT13);
+  forEachSpark(sparks, index, FRAMES13, (x, y, age) => {
     const dots = age < 0.5 ? [[x, y], [x, y + 1]] : [[x, y]];
     for (const [px, py] of dots) {
-      if (px >= MARGIN12 && px < WIDTH12 - MARGIN12 && py >= MARGIN12 && py < HEIGHT12 - MARGIN12) {
-        frame.pixels[py * WIDTH12 + px] = C12.glow;
+      if (px >= MARGIN13 && px < WIDTH13 - MARGIN13 && py >= MARGIN13 && py < HEIGHT13 - MARGIN13) {
+        frame.pixels[py * WIDTH13 + px] = C12.glow;
       }
     }
   });
   const pose = poses[index];
   const [ox, oy] = spriteOffset6(pose);
-  renderSprite10(pose, traits).stampOnto(frame, ox, oy, MARGIN12);
+  renderSprite10(pose, traits).stampOnto(frame, ox, oy, MARGIN13);
   return frame.pixels;
 }
 var robot = defineCritter({
@@ -5401,12 +6203,12 @@ var robot = defineCritter({
   name: "Little robot",
   blurb: "Hovers about, and stops once a loop to beep and show a heart.",
   alt: "Animated pixel art of a little hovering robot with a screen for a face, drifting around the frame and stopping to beep and show a heart",
-  width: WIDTH12,
-  height: HEIGHT12,
-  frames: FRAMES12,
+  width: WIDTH13,
+  height: HEIGHT13,
+  frames: FRAMES13,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES12,
+  colourNames: COLOUR_NAMES15,
   bodyColour: "body",
   accentColours: ["glow", "glowHi"],
   fixedColours: ["steel", "steelLo", "screen", "eye", "white", "heart"],
@@ -5473,15 +6275,218 @@ var robot = defineCritter({
   draw: draw12
 });
 
+// src/critters/squirtle.ts
+var SQUIRTLE = {
+  name: "Squirtle",
+  emitter: [21, 5],
+  marks: [11, 11],
+  layers: [
+    {
+      x: 0,
+      y: 15,
+      art: `
+..www...
+.wwwww..
+wwwwww..
+wwwvww..
+.wwvwwww
+..wwwwww
+....www.`
+    },
+    {
+      x: 4,
+      y: 7,
+      art: `
+.hhhhhh.....
+hhhhhhhh....
+hhhhhhhhh...
+hhhhHhhhh...
+hhhhhhhhh...
+hhhHhhhhh...
+hhhhhhhhh...
+hhhhhhhhh...
+.hhhhhhh....
+..hhhhh.....`
+    },
+    {
+      x: 8,
+      y: 0,
+      art: `
+...wwwwwww....
+.wwwwwwwwwww..
+wwwwwwwwwwWEw.
+wwwwwwwwwwEEww
+wwwwwwwwwwwwww
+.wwwwwwwoooooo
+..wwwwwwwwwww.
+...qqqqqww....
+..qqqqqqwww...
+..qqqqqqq.ww..
+..qqqqqqq.....
+..qqqqqq......
+..wwqqqqw.....
+.wwww.www.....
+.www...ww.....`
+    }
+  ]
+};
+var WARTORTLE = {
+  name: "Wartortle",
+  emitter: [25, 8],
+  marks: [14, 12],
+  layers: [
+    {
+      x: 0,
+      y: 14,
+      art: `
+..iiii....
+.iiiiii...
+iiixiiii..
+iixiiiii..
+.ixiiiiii.
+..iiixiiii
+...iiiiiii
+....iiiii.`
+    },
+    {
+      x: 6,
+      y: 8,
+      art: `
+.hhhhhhhh.....
+hhhhhhhhhh....
+hhhhhhhhhhh...
+hhhhhHhhhhh...
+hhhhhhhhhhh...
+hhhHhhhhhhh...
+hhhhhhhhhhh...
+hhhhhhhhhhh...
+.hhhhhhhhh....
+..hhhhhhh.....`
+    },
+    {
+      x: 10,
+      y: 0,
+      art: `
+.ii.........ii..
+.iii.......iii..
+..iiivvvvvii....
+...vvvvvvvvvv...
+.vvvvvvvvvvvvv..
+vvvvvvvvvvvWEvv.
+vvvvvvvvvvvEEvvv
+vvvvvvvvvvvvvvvv
+.vvvvvvvvvoooooo
+..vvvvvvvvvvvvv.
+...qqqqqqvvv....
+..qqqqqqqqvvv...
+..qqqqqqqqq.vv..
+..qqqqqqqqq.....
+..qqqqqqqq......
+..vvqqqqqv......
+.vvvvv.vvvv.....
+.vvvv...vvv.....`
+    }
+  ]
+};
+var BLASTOISE = {
+  name: "Blastoise",
+  emitter: [9, 1],
+  marks: [13, 14],
+  layers: [
+    {
+      x: 0,
+      y: 8,
+      art: `
+.hhhhhhhhhhh......
+hhhhhhhhhhhhh.....
+hhhhhhhhhhhhhh....
+hhhhhHhhhhhhhh....
+hhhhhhhhhhhhhh....
+hhhhhhhhhhHhhh....
+hhhhhhhhhhhhhh....
+hhhHhhhhhhhhhh....
+hhhhhhhhhhhhhh....
+hhhhhhhhhhhhhh....
+hhhhhhhhhhhhhh....
+.hhhhhhhhhhhh.....
+..hhhhhhhhhh......`
+    },
+    {
+      x: 3,
+      y: 0,
+      art: `
+GGGGGG
+GGGGGo
+GGGGGG
+.GG...
+.GG...
+.GG...
+.GG...
+.GG...`
+    },
+    {
+      x: 6,
+      y: 0,
+      art: `
+.....vv.....vv....
+.....vvvvvvvvv....
+...vvvvvvvvvvvv...
+..vvvvvvvvvvvvvvv.
+.vvvvvvvvvvvvWEvvv
+.vvvvvvvvvvvvEEvvv
+vvvvvvvvvvvvvvvvvv
+.vvvvvvvvvvvoooooo
+..vvvvvvvvvvvvvvv.
+...vvvqqqqqqvvv...
+..vvvqqqqqqqqvvvv.
+.vvvvqqqqqqqqqvvvv
+.vvvvqqqqqqqqqqvvv
+.vvvvqqqqqqqqqq.vv
+..vvvqqqqqqqqqq...
+...vvqqqqqqqqqv...
+...vvvqqqqqqqvvv..
+...vvvvvvvvvvvvv..
+..vvvvvv...vvvvvv.
+..vvvvv.....vvvvv.
+..vvvv.......vvvv.`
+    }
+  ]
+};
+var COLOUR_NAMES16 = [...SHARED_COLOURS, "light", "blue", "shell", "shellLo", "belly", "fur", "furLo", "cannon"];
+var fixed4 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var squirtle = defineKanto({
+  id: "squirtle",
+  name: "Squirtle",
+  blurb: "Squirtle, then Wartortle, then Blastoise. Blows bubbles as it walks, and once a loop fires a Water Gun.",
+  alt: "Animated pixel art of Blastoise walking back and forth blowing bubbles and firing a Water Gun from its cannon",
+  effect: "water",
+  stages: [SQUIRTLE, SQUIRTLE, WARTORTLE, BLASTOISE],
+  colourNames: COLOUR_NAMES16,
+  key: { w: "light", v: "blue", h: "shell", H: "shellLo", q: "belly", i: "fur", x: "furLo", G: "cannon" },
+  poster: 80,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed4, energy: "#3a8fd8", mark: "#e8602a", light: "#78c0e8", blue: "#4898c8", shell: "#c89850", shellLo: "#8a6030", belly: "#f8f0d0", fur: "#e0f0ff", furLo: "#b8c0d0", cannon: "#7888a0" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed4, energy: "#3a8fd8", mark: "#d86a9a", light: "#90d8e8", blue: "#7078c8", shell: "#e0a040", shellLo: "#a06820", belly: "#f8f0d0", fur: "#f0e8ff", furLo: "#c8b8d8", cannon: "#9098a8" }
+    }
+  ]
+});
+
 // src/critters/turkey.ts
-var WIDTH13 = 180;
-var HEIGHT13 = 120;
-var FRAMES13 = 200;
-var MARGIN13 = 2;
-var STEPS2 = 16;
+var WIDTH14 = 180;
+var HEIGHT14 = 120;
+var FRAMES14 = 200;
+var MARGIN14 = 2;
+var STEPS3 = 16;
 var LOCAL11 = 96;
 var ORIGIN_X4 = LOCAL11 / 2;
-var GROUND3 = 74;
+var GROUND4 = 74;
 var ROCK2 = 0.08;
 var GOBBLE_START = 108;
 var GOBBLE_END = 140;
@@ -5521,7 +6526,7 @@ var MARKS8 = [
     [0, -11]
   ]
 ];
-var COLOUR_NAMES13 = [
+var COLOUR_NAMES17 = [
   "rim",
   "line",
   "body",
@@ -5538,7 +6543,7 @@ var COLOUR_NAMES13 = [
   "blush",
   "leaf"
 ];
-var C13 = colourIndexes(COLOUR_NAMES13);
+var C13 = colourIndexes(COLOUR_NAMES17);
 function gobbleAt(mood, i) {
   if (mood === "resting" || i < GOBBLE_START || i > GOBBLE_END) return 0;
   return clamp(Math.min(i - GOBBLE_START, GOBBLE_END - i) / 4, 0, 1);
@@ -5550,41 +6555,41 @@ function sample3(values, at) {
   return values[(low % n + n) % n] * (1 - f) + values[((low + 1) % n + n) % n] * f;
 }
 function walkPath2(mood, gobble) {
-  const path = roam(WAYPOINTS10, mood, FRAMES13);
+  const path = roam(WAYPOINTS10, mood, FRAMES14);
   const rate = gobble.map((g) => 1 - g);
   const total = rate.reduce((sum2, v) => sum2 + v, 0);
-  const progress = new Float64Array(FRAMES13);
+  const progress = new Float64Array(FRAMES14);
   let sum = 0;
-  for (let i = 0; i < FRAMES13; i++) {
-    progress[i] = sum * FRAMES13 / total;
+  for (let i = 0; i < FRAMES14; i++) {
+    progress[i] = sum * FRAMES14 / total;
     sum += rate[i];
   }
   const x = progress.map((p) => sample3(path.x, p));
   const y = progress.map((p) => sample3(path.y, p));
-  const vx = new Float64Array(FRAMES13);
-  const vy = new Float64Array(FRAMES13);
-  for (let i = 0; i < FRAMES13; i++) {
-    const next = (i + 1) % FRAMES13;
-    const previous = (i - 1 + FRAMES13) % FRAMES13;
+  const vx = new Float64Array(FRAMES14);
+  const vy = new Float64Array(FRAMES14);
+  for (let i = 0; i < FRAMES14; i++) {
+    const next = (i + 1) % FRAMES14;
+    const previous = (i - 1 + FRAMES14) % FRAMES14;
     vx[i] = (x[next] - x[previous]) / 2;
     vy[i] = (y[next] - y[previous]) / 2;
   }
   return { x, y, vx, vy };
 }
-function buildPoses12({ mood }) {
-  const gobbles = Float64Array.from({ length: FRAMES13 }, (_, i) => gobbleAt(mood, i));
+function buildPoses13({ mood }) {
+  const gobbles = Float64Array.from({ length: FRAMES14 }, (_, i) => gobbleAt(mood, i));
   const { x, y, vx, vy } = walkPath2(mood, gobbles);
   const step2 = cumulativePhase(
     vx.map((v, i) => 0.25 + Math.hypot(v, vy[i])),
-    cyclesFor(mood, STEPS2)
+    cyclesFor(mood, STEPS3)
   );
   const look = smooth(vx.map((v) => clamp(v * 3, -2, 2)), 13);
-  const blinks = blinkFrames(mood, [28, 76, 166], FRAMES13);
+  const blinks = blinkFrames(mood, [28, 76, 166], FRAMES14);
   const span = GOBBLE_END - GOBBLE_START;
   const trills = cyclesFor(mood, GOBBLES);
   const sways = cyclesFor(mood, 12);
   const gait = GAIT2[mood];
-  return Array.from({ length: FRAMES13 }, (_, i) => {
+  return Array.from({ length: FRAMES14 }, (_, i) => {
     const gobble = gobbles[i];
     const walk = 1 - gobble;
     const s = Math.sin(step2[i]);
@@ -5599,7 +6604,7 @@ function buildPoses12({ mood }) {
       bob: 1.1 * gait * Math.abs(s) * walk + 1.2 * Math.abs(trill),
       gobble,
       trill,
-      sway: Math.sin(TAU * sways * i / FRAMES13),
+      sway: Math.sin(TAU * sways * i / FRAMES14),
       lift: [2.4 * gait * Math.max(0, s) * walk, 2.4 * gait * Math.max(0, -s) * walk],
       flap: [wingBase + wingBeat, wingBase - wingBeat],
       look: look[i],
@@ -5615,7 +6620,7 @@ function placementOf3(pose, k) {
     cos: Math.cos(pose.rock),
     sin: Math.sin(pose.rock),
     px: ORIGIN_X4,
-    py: GROUND3 - pose.bob * k
+    py: GROUND4 - pose.bob * k
   };
 }
 function toBody3(at, x, y) {
@@ -5686,7 +6691,7 @@ function drawFeet2(canvas, pose, k) {
     [1, pose.lift[1]]
   ]) {
     const fx = ORIGIN_X4 + side * 6 * k;
-    const fy = GROUND3 - lift * k;
+    const fy = GROUND4 - lift * k;
     addCapsule(feet, fx, fy - 4 * k, fx, fy, 1.4 * k);
     addCapsule(feet, fx - 2.4 * k, fy, fx + 2.4 * k, fy, 1.3 * k);
   }
@@ -5710,7 +6715,7 @@ function drawWings2(canvas, at, pose) {
   }
   canvas.sticker(wings, C13.bodyLo, C13.line);
 }
-function drawMarks4(canvas, at, marks) {
+function drawMarks5(canvas, at, marks) {
   const spots = canvas.mask();
   for (const [u, v] of MARKS8[marks]) {
     const [x, y] = toSprite3(at, u, v);
@@ -5773,7 +6778,7 @@ function renderSprite11(pose, traits) {
   canvas.sticker(body, C13.body, C13.line);
   canvas.fill(body.minus(body.moved(-2, -2)), C13.bodyLo);
   canvas.fill(body.minus(body.moved(1, 2)), C13.bodyHi);
-  drawMarks4(canvas, at, traits.marks);
+  drawMarks5(canvas, at, traits.marks);
   drawWings2(canvas, at, pose);
   drawFace7(canvas, at, pose, traits.stage);
   canvas.strengthenEdges([[C13.line, C13.rim]]);
@@ -5783,7 +6788,7 @@ function kickLeaves(poses, { mood, stage }) {
   const k = STAGE_SCALE[stage];
   return makeSparks(
     LEAVES[mood],
-    FRAMES13,
+    FRAMES14,
     (birth) => {
       const pose = poses[birth];
       if (!pose.walking) return [-100, -100];
@@ -5798,26 +6803,26 @@ function kickLeaves(poses, { mood, stage }) {
   );
 }
 function drawLeaves(frame, leaves, index) {
-  forEachSpark(leaves, index, FRAMES13, (x, y, age) => {
+  forEachSpark(leaves, index, FRAMES14, (x, y, age) => {
     const px = round(x);
     const py = round(y);
-    if (px < MARGIN13 || px >= WIDTH13 - MARGIN13 || py < MARGIN13 || py >= HEIGHT13 - MARGIN13) return;
-    frame.pixels[py * WIDTH13 + px] = C13.leaf;
-    if (age < 0.5 && px + 1 < WIDTH13 - MARGIN13) {
-      frame.pixels[py * WIDTH13 + px + 1] = C13.leaf;
+    if (px < MARGIN14 || px >= WIDTH14 - MARGIN14 || py < MARGIN14 || py >= HEIGHT14 - MARGIN14) return;
+    frame.pixels[py * WIDTH14 + px] = C13.leaf;
+    if (age < 0.5 && px + 1 < WIDTH14 - MARGIN14) {
+      frame.pixels[py * WIDTH14 + px + 1] = C13.leaf;
     }
   });
 }
 var prepare12 = perTraits((traits) => {
-  const poses = buildPoses12(traits);
+  const poses = buildPoses13(traits);
   return { poses, leaves: kickLeaves(poses, traits) };
 });
 function draw13(index, traits) {
   const { poses, leaves } = prepare12(traits);
   const pose = poses[index];
-  const frame = new Canvas(WIDTH13, HEIGHT13);
+  const frame = new Canvas(WIDTH14, HEIGHT14);
   drawLeaves(frame, leaves, index);
-  renderSprite11(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X4, round(pose.y) - GROUND3, MARGIN13);
+  renderSprite11(pose, traits).stampOnto(frame, round(pose.x) - ORIGIN_X4, round(pose.y) - GROUND4, MARGIN14);
   return frame.pixels;
 }
 var turkey = defineCritter({
@@ -5825,12 +6830,12 @@ var turkey = defineCritter({
   name: "Turkey",
   blurb: "Struts about fanning its tail feathers, kicking up autumn leaves, and pauses once a loop to puff up and gobble.",
   alt: "Animated pixel art of a plump turkey strutting around the frame, fanning its tail feathers and pausing to puff up and gobble",
-  width: WIDTH13,
-  height: HEIGHT13,
-  frames: FRAMES13,
+  width: WIDTH14,
+  height: HEIGHT14,
+  frames: FRAMES14,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES13,
+  colourNames: COLOUR_NAMES17,
   bodyColour: "body",
   accentColours: ["tail", "tailHi", "tailTip"],
   fixedColours: ["eye", "white", "beak", "beakLo", "wattle", "blush", "leaf"],
@@ -5904,10 +6909,10 @@ var turkey = defineCritter({
 });
 
 // src/critters/turtle.ts
-var WIDTH14 = 180;
-var HEIGHT14 = 120;
-var FRAMES14 = 200;
-var MARGIN14 = 2;
+var WIDTH15 = 180;
+var HEIGHT15 = 120;
+var FRAMES15 = 200;
+var MARGIN15 = 2;
 var BUBBLES3 = 20;
 var LOCAL12 = 80;
 var ORIGIN8 = LOCAL12 / 2;
@@ -5956,7 +6961,7 @@ var PLATES = [
   [6, -2.5],
   [18, -2.5]
 ];
-var COLOUR_NAMES14 = [
+var COLOUR_NAMES18 = [
   "rim",
   "line",
   "shell",
@@ -5975,7 +6980,7 @@ var COLOUR_NAMES14 = [
   "mouth",
   "bubble"
 ];
-var C14 = colourIndexes(COLOUR_NAMES14);
+var C14 = colourIndexes(COLOUR_NAMES18);
 var ease = (t) => {
   const u = clamp(t, 0, 1);
   return u * u * (3 - 2 * u);
@@ -5990,8 +6995,8 @@ function headOut(i) {
   return 1 - tucked + overshoot * (1 - tucked);
 }
 function pace() {
-  const rate = new Float64Array(FRAMES14);
-  for (let i = 0; i < FRAMES14; i++) {
+  const rate = new Float64Array(FRAMES15);
+  for (let i = 0; i < FRAMES15; i++) {
     const into = ease((i - STILL_FROM) / STILL_EASE);
     const out = ease((STILL_TO - i) / STILL_EASE);
     rate[i] = 1 - Math.min(into, out);
@@ -6004,41 +7009,41 @@ function sample4(values, at) {
   const f = at - low;
   return values[(low % n + n) % n] * (1 - f) + values[((low + 1) % n + n) % n] * f;
 }
-function buildPoses13({ mood }) {
-  const path = roam(WAYPOINTS11, mood, FRAMES14);
+function buildPoses14({ mood }) {
+  const path = roam(WAYPOINTS11, mood, FRAMES15);
   const rate = pace();
   const total = rate.reduce((sum2, v) => sum2 + v, 0);
-  const progress = new Float64Array(FRAMES14);
+  const progress = new Float64Array(FRAMES15);
   let sum = 0;
-  for (let i = 0; i < FRAMES14; i++) {
-    progress[i] = sum * FRAMES14 / total;
+  for (let i = 0; i < FRAMES15; i++) {
+    progress[i] = sum * FRAMES15 / total;
     sum += rate[i];
   }
   const x = progress.map((p) => sample4(path.x, p));
   const y = progress.map((p) => sample4(path.y, p));
-  const vx = new Float64Array(FRAMES14);
-  const speed = new Float64Array(FRAMES14);
-  for (let i = 0; i < FRAMES14; i++) {
-    const next = (i + 1) % FRAMES14;
-    const previous = (i - 1 + FRAMES14) % FRAMES14;
+  const vx = new Float64Array(FRAMES15);
+  const speed = new Float64Array(FRAMES15);
+  for (let i = 0; i < FRAMES15; i++) {
+    const next = (i + 1) % FRAMES15;
+    const previous = (i - 1 + FRAMES15) % FRAMES15;
     vx[i] = (x[next] - x[previous]) / 2;
     speed[i] = Math.hypot(x[next] - x[i], y[next] - y[i]);
   }
   const heading = smooth(vx, 9);
-  const facing = new Array(FRAMES14);
+  const facing = new Array(FRAMES15);
   const first = heading.findIndex((v) => Math.abs(v) > 0.05);
   let face = heading[first] > 0 ? 1 : -1;
-  for (let n = 0; n < FRAMES14; n++) {
-    const i = (first + n) % FRAMES14;
+  for (let n = 0; n < FRAMES15; n++) {
+    const i = (first + n) % FRAMES15;
     if (Math.abs(heading[i]) > 0.05) face = heading[i] > 0 ? 1 : -1;
     facing[i] = face;
   }
   const distance = speed.reduce((s, v) => s + v, 0);
   const steps = Math.max(1, round(distance / STRIDE2));
   const step2 = cumulativePhase(speed, steps);
-  const blinks = blinkFrames(mood, [30, 64, 168], FRAMES14);
+  const blinks = blinkFrames(mood, [30, 64, 168], FRAMES15);
   const wags = cyclesFor(mood, TAIL_WAGS);
-  return Array.from({ length: FRAMES14 }, (_, i) => {
+  return Array.from({ length: FRAMES15 }, (_, i) => {
     const hop = i >= POP_START && i <= HOP_END ? Math.sin(Math.PI * (i - POP_START) / (HOP_END - POP_START)) : 0;
     const tremble = tuck(i) > 0.95 ? [0, 1, 0, -1][i % 4] : 0;
     return {
@@ -6048,7 +7053,7 @@ function buildPoses13({ mood }) {
       out: headOut(i),
       legs: 1 - ease((tuck(i) - 0.15) / 0.6),
       step: step2[i],
-      wag: TAU * wags * i / FRAMES14,
+      wag: TAU * wags * i / FRAMES15,
       happy: i >= HAPPY_START && i <= HAPPY_END,
       blink: blinks.has(i) && tuck(i) === 0
     };
@@ -6218,10 +7223,10 @@ function spriteOffset7(pose) {
 }
 var prepare13 = perTraits((traits) => {
   const k = STAGE_SCALE[traits.stage];
-  const poses = buildPoses13(traits);
+  const poses = buildPoses14(traits);
   const bubbles2 = makeSparks(
     BUBBLES3,
-    FRAMES14,
+    FRAMES15,
     (birth) => {
       const pose = poses[birth];
       return [pose.x + (birth * 7 % 9 - 4) * k * 1.2, pose.y - (SHELL_RY + 3) * k];
@@ -6232,8 +7237,8 @@ var prepare13 = perTraits((traits) => {
 });
 function draw14(index, traits) {
   const { poses, bubbles: bubbles2 } = prepare13(traits);
-  const frame = new Canvas(WIDTH14, HEIGHT14);
-  forEachSpark(bubbles2, index, FRAMES14, (x, y, age) => {
+  const frame = new Canvas(WIDTH15, HEIGHT15);
+  forEachSpark(bubbles2, index, FRAMES15, (x, y, age) => {
     const dots = age < 0.45 ? [[x, y]] : [
       [x - 1, y],
       [x + 1, y],
@@ -6241,14 +7246,14 @@ function draw14(index, traits) {
       [x, y + 1]
     ];
     for (const [px, py] of dots) {
-      if (px >= MARGIN14 && px < WIDTH14 - MARGIN14 && py >= MARGIN14 && py < HEIGHT14 - MARGIN14) {
-        frame.pixels[py * WIDTH14 + px] = C14.bubble;
+      if (px >= MARGIN15 && px < WIDTH15 - MARGIN15 && py >= MARGIN15 && py < HEIGHT15 - MARGIN15) {
+        frame.pixels[py * WIDTH15 + px] = C14.bubble;
       }
     }
   });
   const pose = poses[index];
   const [ox, oy] = spriteOffset7(pose);
-  renderSprite12(pose, traits).stampOnto(frame, ox, oy, MARGIN14);
+  renderSprite12(pose, traits).stampOnto(frame, ox, oy, MARGIN15);
   return frame.pixels;
 }
 var turtle = defineCritter({
@@ -6256,12 +7261,12 @@ var turtle = defineCritter({
   name: "Turtle",
   blurb: "Plods along under a patterned shell, and once a loop ducks inside and pops out grinning.",
   alt: "Animated pixel art of a turtle with a patterned shell, walking around the frame and once a loop ducking into its shell and popping out grinning",
-  width: WIDTH14,
-  height: HEIGHT14,
-  frames: FRAMES14,
+  width: WIDTH15,
+  height: HEIGHT15,
+  frames: FRAMES15,
   delayMs: 60,
   poster: 20,
-  colourNames: COLOUR_NAMES14,
+  colourNames: COLOUR_NAMES18,
   bodyColour: "shell",
   accentColours: ["scute", "scuteHi", "bubble"],
   fixedColours: ["eye", "white", "blush", "plastron", "plastronLo"],
@@ -6341,7 +7346,7 @@ var turtle = defineCritter({
 });
 
 // src/critters/index.ts
-var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey];
+var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle];
 function findCritter(id) {
   return critters.find((critter) => critter.id === id);
 }
@@ -6651,7 +7656,7 @@ function needsKeepAlive(latestCommit, now) {
 }
 
 // src/action/readme.ts
-var START = "<!-- git-critters:start -->";
+var START2 = "<!-- git-critters:start -->";
 var END = "<!-- git-critters:end -->";
 var KIT_URL = "https://github.com/aryamantepal/git-critters";
 var README_CRITTER_WIDTH = 720;
@@ -6661,7 +7666,7 @@ function escapeAttribute(text) {
 }
 function critterBlock(gifPath) {
   return [
-    START,
+    START2,
     '<p align="center">',
     `  <a href="${SITE_URL}">`,
     `    <img src="${escapeAttribute(gifPath)}" width="${README_CRITTER_WIDTH}" alt="${README_CRITTER_ALT}" />`,
@@ -6683,11 +7688,11 @@ function otherCreature(readme) {
   return null;
 }
 function hasOtherCreature(readme) {
-  return !(readme.includes(START) && readme.includes(END)) && otherCreature(readme) !== null;
+  return !(readme.includes(START2) && readme.includes(END)) && otherCreature(readme) !== null;
 }
 var OTHER_CREATURE_LEFTOVERS = "This takes the place of your git-koi koi. Its workflow will keep redrawing a GIF nobody sees, so delete .github/workflows/koi.yml and the koi folder.";
 function retargetCritterSrc(readme, ours, to) {
-  const start = readme.indexOf(START);
+  const start = readme.indexOf(START2);
   const end = readme.indexOf(END);
   if (start === -1 || end <= start) return readme;
   const block = readme.slice(start, end).replace(/src="([^"]*)"/g, (whole, value) => {
@@ -6697,7 +7702,7 @@ function retargetCritterSrc(readme, ours, to) {
   return readme.slice(0, start) + block + readme.slice(end);
 }
 function withCritterBlock(readme, block) {
-  const start = readme.indexOf(START);
+  const start = readme.indexOf(START2);
   const end = readme.indexOf(END);
   if (start !== -1 && end > start) return readme;
   const other = otherCreature(readme);
@@ -6770,13 +7775,13 @@ async function main() {
   if (colour === LANGUAGES_COLOURWAY && !activity) {
     fail(`colour: ${LANGUAGES_COLOURWAY} draws from your languages, so it needs activity: true.`);
   }
-  const fixed = colour !== "" && colour !== LANGUAGES_COLOURWAY;
-  if (fixed && usernameChosen) {
+  const fixed5 = colour !== "" && colour !== LANGUAGES_COLOURWAY;
+  if (fixed5 && usernameChosen) {
     fail(
       `An automatic hatchling can't use the fixed colour "${colour}", since each colour belongs to one critter. Use colour: ${LANGUAGES_COLOURWAY}, or leave colour out.`
     );
   }
-  if (fixed && picked && !picked.colourways.some((way) => way.id === colour)) {
+  if (fixed5 && picked && !picked.colourways.some((way) => way.id === colour)) {
     fail(
       `${picked.name} doesn't come in "${colour}". Choose from: ${picked.colourways.map((way) => way.id).join(", ")}${activity ? `, or ${LANGUAGES_COLOURWAY}` : ""}.`
     );
@@ -6806,7 +7811,7 @@ async function main() {
   let plan;
   if (!activity) {
     const critter = picked;
-    const way = fixed ? colour : critter.colourways[0].id;
+    const way = fixed5 ? colour : critter.colourways[0].id;
     plan = {
       critter,
       colourway: way,
@@ -6839,13 +7844,13 @@ async function main() {
       }
     } else {
       const critter = picked ?? findCritter(legacySurprise ? legacySurpriseFor(login) : hatchlingFor(login, reading?.egg?.poolDate));
-      let colourway = fixed ? colour : critter.colourways[0].id;
+      let colourway = fixed5 ? colour : critter.colourways[0].id;
       let traits = DEFAULT_TRAITS;
       if (reading) {
         traits = traitsFor(reading.look.activity, now);
-        if (!fixed) colourway = languageColourway(critter, reading.look.languages);
+        if (!fixed5) colourway = languageColourway(critter, reading.look.languages);
         console.log(
-          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
+          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed5 ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
         );
       } else {
         console.log("Drawing the default critter for now.");
