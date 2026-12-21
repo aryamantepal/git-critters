@@ -48,8 +48,15 @@ function distanceTravelled(critter: Critter, traits: Traits): number {
 for (const critter of critters) {
   describe(`${critter.name} traits`, () => {
     test("each stage is bigger than the one before, in the same frame", () => {
-      const sizes = ([0, 1, 2, 3] as const).map((stage) => mean(pixelsOf(critter, { ...DEFAULT_TRAITS, stage })));
-      for (let i = 1; i < sizes.length; i++) assert.ok(sizes[i] > sizes[i - 1] * 1.05, sizes.join(", "));
+      const stages = [0, 1, 2, 3] as const;
+      const sizes = stages.map((stage) => mean(pixelsOf(critter, { ...DEFAULT_TRAITS, stage })));
+      // A critter that evolves keeps its form until the next evolution, and each new form is bigger.
+      const formAt = "formAt" in critter ? (critter as Critter & { formAt(stage: number): string }).formAt : undefined;
+      for (let i = 1; i < sizes.length; i++) {
+        if (formAt && formAt(i) === formAt(i - 1)) assert.equal(sizes[i], sizes[i - 1], sizes.join(", "));
+        else assert.ok(sizes[i] > sizes[i - 1] * 1.05, sizes.join(", "));
+      }
+      if (formAt) assert.notEqual(formAt(0), formAt(3), "it never evolves");
     });
 
     test("more marks always show up as more", () => {

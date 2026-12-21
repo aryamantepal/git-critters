@@ -14,7 +14,7 @@ import {
   poolFor,
 } from "../src/activity/egg.ts";
 import { egg } from "../src/critters/egg.ts";
-import { critters } from "../src/critters/index.ts";
+import { critters, NAMED_ONLY } from "../src/critters/index.ts";
 
 describe("hatching", () => {
   test("an egg hatches after 25 contributions, and cracks in quarters before that", () => {
@@ -61,7 +61,10 @@ describe("the automatic hatchling", () => {
   });
 
   test("can be any current critter, and the pool is frozen", () => {
-    assert.deepEqual(HATCHLING_POOL.map((entry) => entry.id), critters.map((critter) => critter.id));
+    assert.deepEqual(
+      HATCHLING_POOL.map((entry) => entry.id),
+      critters.map((critter) => critter.id).filter((id) => !NAMED_ONLY.includes(id)),
+    );
     assert.ok(Object.isFrozen(HATCHLING_POOL));
     const reached = new Set(Array.from({ length: 1000 }, (_, n) => hatchlingFor(`user-${n}`)));
     assert.deepEqual([...reached].sort(), HATCHLING_POOL.map((entry) => entry.id).sort());
