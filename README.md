@@ -8,6 +8,14 @@ Pixel-art critters for your GitHub profile README. Add an egg in one click and d
   <img src="docs/showcase.gif" width="720" alt="The speckled egg cracking and all twelve pixel-art critters, each in different language colours" />
 </a>
 
+### Kanto critters that evolve
+
+Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. [Pick one by name](#kanto-critters).
+
+<a href="#kanto-critters">
+  <img src="docs/kanto.gif" width="720" alt="Pikachu, Charmander, Bulbasaur and Squirtle above Raichu, Charizard, Venusaur and Blastoise, each walking and using its moves" />
+</a>
+
 ## How it works
 
 1. On the site, enter your GitHub username. The preview shows the egg with your real README content, in GitHub's light and dark themes.
@@ -99,7 +107,7 @@ The site and the workflow above intentionally offer no species choice. For backw
 | `bulbasaur` | `classic`, `shiny` |
 | `squirtle` | `classic`, `shiny` |
 
-### Kanto critters that evolve
+### Kanto critters
 
 `pikachu`, `charmander`, `bulbasaur` and `squirtle` are only available by name, not from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
 

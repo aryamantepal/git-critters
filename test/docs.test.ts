@@ -7,7 +7,18 @@ import { HATCH_AFTER } from "../src/activity/egg.ts";
 import { LIVELY_FROM, MARKS_FROM, STAGE_FROM } from "../src/activity/traits.ts";
 import { critters } from "../src/critters/index.ts";
 import { workflowFile } from "../src/site/links.ts";
-import { buildOgPng, buildShowcaseGif, encodePng, OG_HEIGHT, OG_WIDTH, SHOWCASE_HEIGHT, SHOWCASE_WIDTH } from "../scripts/showcase.ts";
+import {
+  buildKantoGif,
+  buildOgPng,
+  buildShowcaseGif,
+  encodePng,
+  KANTO_HEIGHT,
+  KANTO_WIDTH,
+  OG_HEIGHT,
+  OG_WIDTH,
+  SHOWCASE_HEIGHT,
+  SHOWCASE_WIDTH,
+} from "../scripts/showcase.ts";
 
 const readme = readFileSync("README.md", "utf8");
 const action = readFileSync("action.yml", "utf8");
@@ -160,4 +171,19 @@ test("the site declares OpenGraph and Twitter card tags with absolute URLs", () 
   ]) {
     assert.ok(html.includes(tag), tag);
   }
+});
+
+test("the README shows the Kanto banner, and it's byte-for-byte what the script renders", () => {
+  assert.ok(readme.split("## How it works")[0].includes('src="docs/kanto.gif"'), "the Kanto banner is missing above the fold");
+  const gif = readFileSync("docs/kanto.gif");
+  assert.equal(gif.readUInt16LE(6), KANTO_WIDTH);
+  assert.equal(gif.readUInt16LE(8), KANTO_HEIGHT);
+  assert.ok(gif.length < 1_500_000, `${gif.length} bytes`);
+  assert.deepEqual(new Uint8Array(gif), buildKantoGif(), "docs/kanto.gif is stale; run npm run showcase");
+});
+
+test("the preview site lists the Kanto critters you pick by name", () => {
+  const html = readFileSync("site/index.html", "utf8");
+  assert.ok(html.includes('id="kanto-critters"'), "missing the Kanto section");
+  assert.ok(html.includes("critter: pikachu"), "the Kanto section should say how to pick one");
 });

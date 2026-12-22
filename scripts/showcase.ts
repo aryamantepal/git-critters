@@ -15,6 +15,8 @@ import type { Traits } from "../src/engine/traits.ts";
 
 export const SHOWCASE_WIDTH = 1440;
 export const SHOWCASE_HEIGHT = 960;
+export const KANTO_WIDTH = 1440;
+export const KANTO_HEIGHT = 480;
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
@@ -64,6 +66,11 @@ const OG_CELLS: readonly ShowcaseCellSpec[] = [
   { id: "axolotl", languages: ["Java", "C++"] },
   { id: "robot", languages: ["C#", "Java"] },
 ];
+
+/** The Kanto banner: each line's first form above its last, in their own colours. */
+const KANTO_IDS = ["pikachu", "charmander", "bulbasaur", "squirtle"] as const;
+const KANTO_FRAME_STEP = 2; // every other frame, so the moves still read
+const KANTO_DELAY_MS = 120;
 
 interface Cell {
   critter: Critter;
@@ -168,6 +175,43 @@ export function buildShowcaseGif(): Uint8Array {
   return encodeGifFrames(SHOWCASE_WIDTH, SHOWCASE_HEIGHT, new Uint8Array(paletteParts), frames, FRAME_DELAY_MS);
 }
 
+/** The README's Kanto banner: the four lines before and after they evolve, using their moves. */
+export function buildKantoGif(): Uint8Array {
+  const list: Cell[] = ([0, 3] as const).flatMap((stage) =>
+    KANTO_IDS.map((id): Cell => {
+      const critter = findCritter(id)!;
+      return { critter, way: critter.colourways[0], traits: { stage, marks: 0, mood: "steady" } };
+    }),
+  );
+  const paletteParts = [0, 0, 0];
+  const offsets: number[] = [];
+  for (const { critter, way } of list) {
+    offsets.push(paletteParts.length / 3);
+    const palette = paletteOf(critter, way);
+    for (let i = 3; i < palette.length; i++) paletteParts.push(palette[i]);
+  }
+  const cellWidth = list[0].critter.width * CELL_SCALE;
+  const cellHeight = list[0].critter.height * CELL_SCALE;
+  const frames: Uint8Array[] = [];
+  for (let f = 0; f < list[0].critter.frames; f += KANTO_FRAME_STEP) {
+    const frame = new Uint8Array(KANTO_WIDTH * KANTO_HEIGHT);
+    list.forEach(({ critter, traits }, cell) => {
+      blitIndexes(
+        frame,
+        KANTO_WIDTH,
+        critter.frame(f, traits),
+        critter,
+        offsets[cell],
+        (cell % KANTO_IDS.length) * cellWidth,
+        Math.floor(cell / KANTO_IDS.length) * cellHeight,
+        CELL_SCALE,
+      );
+    });
+    frames.push(frame);
+  }
+  return encodeGifFrames(KANTO_WIDTH, KANTO_HEIGHT, new Uint8Array(paletteParts), frames, KANTO_DELAY_MS);
+}
+
 const CRC_TABLE = (() => {
   const table = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -250,6 +294,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   mkdirSync("docs", { recursive: true });
   const gif = buildShowcaseGif();
   writeFileSync("docs/showcase.gif", gif);
+  const kanto = buildKantoGif();
+  writeFileSync("docs/kanto.gif", kanto);
+  console.log(`docs/kanto.gif: ${(kanto.length / 1000).toFixed(0)} KB, ${KANTO_WIDTH}x${KANTO_HEIGHT}`);
   const png = buildOgPng();
   writeFileSync("site/og.png", png);
   console.log(`docs/showcase.gif: ${(gif.length / 1000).toFixed(0)} KB, ${SHOWCASE_WIDTH}x${SHOWCASE_HEIGHT}, ${FRAME_COUNT} frames`);

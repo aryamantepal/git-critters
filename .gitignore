@@ -3,3 +3,4 @@ site/app.js
 *.gif
 !docs/showcase.gif
 !docs/evolution/*.gif
+!docs/kanto.gif
