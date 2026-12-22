@@ -51,12 +51,12 @@ const HASHES: Record<string, string> = {
   "turkey/harvest": "b476c31f34631b3049dd7e4a61e6f97f1e432d93f357495e1e165d7977bd27b1",
   "pikachu/classic": "e66cbe3db01cbf706b1ef472214293c1e1533c47bf6a1ee06de801f9aaf7ae91",
   "pikachu/shiny": "e2db62e1784719c4640620319820a1ad4abc79eb086b7e8289f62d2e71a34c92",
-  "charmander/classic": "e41714763b2bdef1fb60e718504ecaac4ce367571ca68c060afd23696a437f4b",
-  "charmander/shiny": "73768602a1fa7d13e0afb57b763d3ab93ea1745a973881a3acea38640d678152",
-  "bulbasaur/classic": "a0cebe173bb315d96fce2e087f9ac82c2ae5d48f10ea028b41ff804a83de0af8",
-  "bulbasaur/shiny": "a587d69f7b1a76c77b4b866fa3b38121dd99ea5e89d7a84eac638d823497df8a",
-  "squirtle/classic": "2b217ea90cf8479c8f8f380a5df335acc7fe2befa4ced0a5a6a783a883001c86",
-  "squirtle/shiny": "4feb52344cb94233b81cfbcc652f137fc0d29b1ab1a63aa44da309a329b03c3d",
+  "charmander/classic": "053e85e2912a17f413ebb9283c8c9eed77e6ed8029a51b89c8050a51472e03ae",
+  "charmander/shiny": "0eed6937e260fe2a24919b7a27700e732c3404f419a80c857a35f2a6db8939c4",
+  "bulbasaur/classic": "90f7e92f46cbbb6959dc072a5e08b94ce6a1fea494517cab76c8a6b71b2e2b83",
+  "bulbasaur/shiny": "5be1b80e0e93fbd0ede0d3a6760e973079f7618d152d48ca7c5f9a512dcc8745",
+  "squirtle/classic": "5ef03041e090a53dbc628612cedd4b797857304208ec84e11bfb58aff942ec4f",
+  "squirtle/shiny": "0742ff241f0872b9536e1e5d2a79eb278e490113e967ea1f66e3532b26369bd0",
 };
 
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

@@ -4,8 +4,8 @@
 import { Canvas } from "../engine/canvas.ts";
 import { colourIndexes, defineCritter } from "../engine/critter.ts";
 import type { Colourway, Critter } from "../engine/critter.ts";
-import type { Point } from "../engine/mask.ts";
-import { round, TAU } from "../engine/motion.ts";
+import type { Mask, Point } from "../engine/mask.ts";
+import { clamp, round, TAU } from "../engine/motion.ts";
 import { blinkFrames, perTraits } from "../engine/traits.ts";
 import type { Mood, Traits } from "../engine/traits.ts";
 
@@ -136,6 +136,8 @@ interface Pose {
   blink: boolean;
   /** How far through its move it is, or -1 when it isn't using one. */
   move: number;
+  /** How far through the move it uses while it rests, or -1. */
+  rest: number;
 }
 
 // Where each part of a lap starts, as a fraction of it: walk right, stop and use a
@@ -153,13 +155,16 @@ const THROW = 0.88;
 const BALL_LIFE = 84; // frames from the throw until it has faded away
 const BALL_FADE = 24; // the last frames, as it fizzles out
 const BALL_RADIUS = 5;
+// The move it uses while it rests, for every line but the electric one.
+const REST_MOVE_FROM = 0.82;
+const REST_MOVE_TO = 0.98;
 // The loop starts partway through a walk, so it never wraps round mid-turn.
 const START = 0.1;
 
 const LAPS: Readonly<Record<Mood, number>> = { resting: 1, steady: 1, lively: 2 };
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
-function buildPoses(sprite: Sprite, mood: Mood): Pose[] {
+function buildPoses(sprite: Sprite, mood: Mood, restMove: boolean): Pose[] {
   const laps = LAPS[mood];
   const reach = mood === "resting" ? 0 : Math.min(44, (WIDTH - sprite.width) / 2 - 16);
   const blinks = blinkFrames(mood, [24, 92, 158], FRAMES);
@@ -169,6 +174,8 @@ function buildPoses(sprite: Sprite, mood: Mood): Pose[] {
     let facing: 1 | -1 = 1;
     let bob = 0;
     let move = -1;
+    let rest = -1;
+    let lunge = 0;
     if (u < STOP) {
       const t = (u - WALK_RIGHT) / (STOP - WALK_RIGHT);
       along = -1 + 2 * smoothstep(t);
@@ -183,14 +190,23 @@ function buildPoses(sprite: Sprite, mood: Mood): Pose[] {
       bob = Math.abs(Math.sin(Math.PI * STEPS * t));
     } else {
       facing = -1;
+      if (restMove) {
+        // It turns round to face the open side of the frame for its move.
+        facing = 1;
+        if (u >= REST_MOVE_FROM && u < REST_MOVE_TO) {
+          rest = (u - REST_MOVE_FROM) / (REST_MOVE_TO - REST_MOVE_FROM);
+          lunge = rest < 0.5 ? 3 * Math.sin(Math.PI * Math.min(1, rest / 0.3)) : 0;
+        }
+      }
     }
     if (mood === "resting") facing = 1;
     return {
-      x: WIDTH / 2 + along * reach,
+      x: WIDTH / 2 + along * reach + facing * round(lunge),
       top: GROUND - sprite.height + 1 - round(1.6 * bob),
       facing,
       blink: blinks.has(i),
       move,
+      rest,
     };
   });
 }
@@ -425,6 +441,132 @@ function drawBall(canvas: Canvas, ball: Ball, index: number, C: Colours): void {
   }
 }
 
+/** Leave the edge of the frame clear, as every critter must. */
+function clip(mask: Mask): Mask {
+  for (let y = 0; y < HEIGHT; y++) {
+    for (let x = 0; x < WIDTH; x++) {
+      if (x < MARGIN || y < MARGIN || x >= WIDTH - MARGIN || y >= HEIGHT - MARGIN) mask.bits[y * WIDTH + x] = 0;
+    }
+  }
+  return mask;
+}
+
+/** A shape that fades by dropping pixels, in a pattern that shifts each frame. */
+function fadeOut(mask: Mask, fade: number, index: number): Mask {
+  if (fade <= 0) return mask;
+  for (let i = 0; i < mask.bits.length; i++) {
+    if (mask.bits[i] && (((i % WIDTH) * 7 + Math.floor(i / WIDTH) * 13 + index * 5) % 10) / 10 < fade) mask.bits[i] = 0;
+  }
+  return mask;
+}
+
+/** A bright line with a coloured rim, so its edge shows on both pages. */
+function glowLine(canvas: Canvas, line: Mask, C: Colours): void {
+  canvas.fill(line.grown(), C.energy);
+  canvas.fill(line, C.flash);
+}
+
+/**
+ * The move it uses while it rests: Scratch for the fire line, Bubble for the water
+ * line and Vine Whip for the grass line.
+ */
+function drawRestMove(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose, index: number, C: Colours): void {
+  if (pose.rest < 0 || effect === "electric") return;
+  const t = pose.rest;
+  const f = pose.facing;
+  const size = sprite.height / 26;
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  if (effect === "fire") {
+    // Three claw marks rake down in front of it, one after another, then fade.
+    const front = round(pose.x + f * (sprite.width / 2 + 4));
+    const mid = ey + round(4 * size);
+    const reach = round(7 * size);
+    const fade = clamp((t - 0.6) / 0.4, 0, 1);
+    for (let n = 0; n < 3; n++) {
+      const drawn = clamp((t - n * 0.1) / 0.18, 0, 1);
+      if (drawn <= 0) continue;
+      const x0 = front + f * (n * 4 - 2);
+      const top: Point = [x0 - f * 3, mid - reach];
+      const end: Point = [x0 + f * (-3 + 6 * drawn), mid - reach + 2 * reach * drawn];
+      const claw = clip(canvas.mask().addLine([top, end]));
+      if (fade > 0) {
+        const rim = fadeOut(claw.grown(), fade, index);
+        canvas.fill(rim, C.energy);
+      } else {
+        glowLine(canvas, claw, C);
+      }
+    }
+    return;
+  }
+  if (effect === "water") {
+    // Bubbles float out of its mouth, wobble along, and pop one by one.
+    const bubbles = 4;
+    for (let n = 0; n < bubbles; n++) {
+      const born = n * 0.12;
+      const pops = 0.62 + n * 0.1;
+      if (t < born || t > pops + 0.08) continue;
+      const age = (Math.min(t, pops) - born) * 34;
+      const r = Math.min(1 + age * 0.6, 2.4 + size + (n % 2));
+      const x = ex + f * (4 + age * 1.5);
+      const y = ey - 2 - age * 0.35 + Math.sin(age * 0.7 + n) * 1.4;
+      if (t > pops) {
+        // Popped: a few drops fly out from where it was.
+        const spread = r + 1 + (t - pops) * 40;
+        for (let k = 0; k < 6; k++) {
+          dot(canvas, x + Math.cos((TAU * k) / 6) * spread, y + Math.sin((TAU * k) / 6) * spread, C.energy);
+        }
+        continue;
+      }
+      const ring = clip(canvas.mask().addDisc(x, y, r));
+      const inside = canvas.mask().addDisc(x, y, r - 1);
+      canvas.fill(ring.minus(inside), C.energy);
+      dot(canvas, x - f * Math.max(0, r - 2), y - Math.max(0, r - 2), C.energy);
+    }
+    return;
+  }
+  // Two vines reach out of its back, rear up, lash forward with a crack, and pull back.
+  const root: Point = [ex - f * 2 * size, ey + 3 * size];
+  const crack = 0.55;
+  for (const [n, lag, spread] of [
+    [0, 0, 0],
+    [1, 0.06, 0.45],
+  ] as const) {
+    const u = clamp(t - lag, 0, 1);
+    const grow = clamp(u / 0.2, 0, 1) * (u > 0.78 ? clamp((1 - u) / 0.22, 0, 1) : 1);
+    if (grow <= 0) continue;
+    const length = (24 + 6 * size) * grow * (n === 1 ? 0.8 : 1);
+    // Straight up while it rears back, then a fast lash forward.
+    const lash = smoothstep(clamp((u - 0.3) / (crack - 0.3), 0, 1));
+    const angle = -1.9 + 2.1 * lash + spread * lash;
+    const tip: Point = [root[0] + f * Math.cos(angle) * length, root[1] + Math.sin(angle) * length];
+    const bend = angle - 0.9 * (1 - lash) - 0.6;
+    const control: Point = [root[0] + f * Math.cos(bend) * length * 0.6, root[1] + Math.sin(bend) * length * 0.6];
+    const points: Point[] = [];
+    for (let k = 0; k <= 12; k++) {
+      const s = k / 12;
+      points.push([
+        (1 - s) * (1 - s) * root[0] + 2 * (1 - s) * s * control[0] + s * s * tip[0],
+        (1 - s) * (1 - s) * root[1] + 2 * (1 - s) * s * control[1] + s * s * tip[1],
+      ]);
+    }
+    const vine = canvas.mask().addLine(points);
+    canvas.sticker(clip(vine.add(vine.moved(0, 1))), C.energy, C.line);
+    if (n === 0 && u >= crack && u < crack + 0.16) {
+      const since = (u - crack) / 0.16;
+      const burst = canvas.mask();
+      for (let k = 0; k < 8; k++) {
+        const turn = (TAU * k) / 8;
+        const inner = 2 + since * 3;
+        burst.addLine([
+          [tip[0] + Math.cos(turn) * inner, tip[1] + Math.sin(turn) * inner],
+          [tip[0] + Math.cos(turn) * (inner + 2), tip[1] + Math.sin(turn) * (inner + 2)],
+        ]);
+      }
+      canvas.fill(clip(burst), C.energy);
+    }
+  }
+}
+
 type Colours = Readonly<Record<string, number>>;
 
 function stampSprite(canvas: Canvas, sprite: Sprite, pose: Pose, pixels: Uint8Array): void {
@@ -452,7 +594,7 @@ export function defineKanto<Name extends string>(spec: KantoSpec<Name>): KantoCr
 
   const prepare = perTraits((traits: Traits) => {
     const sprite = sprites[traits.stage];
-    const poses = buildPoses(sprite, traits.mood);
+    const poses = buildPoses(sprite, traits.mood, spec.effect !== "electric");
     return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
   });
 
@@ -467,6 +609,7 @@ export function defineKanto<Name extends string>(spec: KantoSpec<Name>): KantoCr
     drawAmbient(canvas, spec.effect, sprite, pose, index, C);
     drawMove(canvas, spec.effect, sprite, pose, C);
     for (const ball of balls) drawBall(canvas, ball, index, C);
+    drawRestMove(canvas, spec.effect, sprite, pose, index, C);
     canvas.strengthenEdges([[C.line, C.rim]]);
     return canvas.pixels;
   }
@@ -518,7 +661,7 @@ function defineEvolution<Name extends string>(
   to: Traits["stage"],
   C: Colours,
 ): Critter {
-  const pose = (sprite: Sprite): Pose => ({ x: WIDTH / 2, top: GROUND - sprite.height + 1, facing: 1, blink: false, move: -1 });
+  const pose = (sprite: Sprite): Pose => ({ x: WIDTH / 2, top: GROUND - sprite.height + 1, facing: 1, blink: false, move: -1, rest: -1 });
   return defineCritter({
     id: `${spec.id}-evolution`,
     name: `${spec.stages[from].name} evolving into ${spec.stages[to].name}`,
