@@ -8,12 +8,16 @@ Pixel-art critters for your GitHub profile README. Add an egg in one click and d
   <img src="docs/showcase.gif" width="720" alt="The speckled egg cracking and all twelve pixel-art critters, each in different language colours" />
 </a>
 
-### Kanto critters that evolve
+### Starters that evolve
 
-Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. Pick your starter: [Pikachu](https://critters.aryamantepal.com/?critter=pikachu), [Charmander](https://critters.aryamantepal.com/?critter=charmander), [Bulbasaur](https://critters.aryamantepal.com/?critter=bulbasaur) or [Squirtle](https://critters.aryamantepal.com/?critter=squirtle).
+Pikachu, Charmander, Bulbasaur, Squirtle and Froakie evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. Froakie's line hops everywhere, and Greninja leaps to throw a Water Shuriken. Pick your starter: [Pikachu](https://critters.aryamantepal.com/?critter=pikachu), [Charmander](https://critters.aryamantepal.com/?critter=charmander), [Bulbasaur](https://critters.aryamantepal.com/?critter=bulbasaur), [Squirtle](https://critters.aryamantepal.com/?critter=squirtle) or [Froakie](https://critters.aryamantepal.com/?critter=froakie).
 
-<a href="#kanto-critters">
+<a href="#starters">
   <img src="docs/kanto.gif" width="720" alt="Each Kanto line from first form to last: Pikachu to Raichu, Charmander to Charmeleon to Charizard, Bulbasaur to Ivysaur to Venusaur, and Squirtle to Wartortle to Blastoise, each walking and using its moves" />
+</a>
+
+<a href="https://critters.aryamantepal.com/?critter=froakie">
+  <img src="docs/froakie.gif" width="720" alt="Froakie, Frogadier and Greninja hopping back and forth, with Greninja leaping to throw a Water Shuriken" />
 </a>
 
 ## How it works
@@ -106,10 +110,11 @@ For a starter, add its `critter` line under `with:`, which is what the site does
 | `charmander` | `classic`, `shiny` |
 | `bulbasaur` | `classic`, `shiny` |
 | `squirtle` | `classic`, `shiny` |
+| `froakie` | `classic`, `shiny` |
 
-### Kanto critters
+### Starters
 
-`pikachu`, `charmander`, `bulbasaur` and `squirtle` are the starters you can pick on the site. They never hatch from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
+`pikachu`, `charmander`, `bulbasaur`, `squirtle` and `froakie` are the starters you can pick on the site. They never hatch from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
 
 | `critter` | Under 1,000 | From 1,000 | From 5,000 |
 | --- | --- | --- | --- |
@@ -117,6 +122,7 @@ For a starter, add its `critter` line under `with:`, which is what the site does
 | `charmander` | Charmander | Charmeleon | Charizard |
 | `bulbasaur` | Bulbasaur | Ivysaur | Venusaur |
 | `squirtle` | Squirtle | Wartortle | Blastoise |
+| `froakie` | Froakie | Frogadier | Greninja |
 
 Their own colours stay as they are, and your languages tint only their sparks, embers, leaves or bubbles and their marks. Each also has a `shiny` colourway.
 

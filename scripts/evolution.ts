@@ -1,15 +1,16 @@
-// Render the evolution of each Kanto critter, one GIF per step, into docs/evolution:
+// Render the evolution of each starter, one GIF per step, into docs/evolution:
 //   npm run evolution
 import { mkdirSync, writeFileSync } from "node:fs";
 import { bulbasaur } from "../src/critters/bulbasaur.ts";
 import { charmander } from "../src/critters/charmander.ts";
+import { froakie } from "../src/critters/froakie.ts";
 import type { KantoCritter } from "../src/critters/kanto.ts";
 import { pikachu } from "../src/critters/pikachu.ts";
 import { squirtle } from "../src/critters/squirtle.ts";
 import { encodeGif } from "../src/engine/gif.ts";
 import type { Traits } from "../src/engine/traits.ts";
 
-const lines: readonly KantoCritter[] = [pikachu, charmander, bulbasaur, squirtle];
+const lines: readonly KantoCritter[] = [pikachu, charmander, bulbasaur, squirtle, froakie];
 mkdirSync("docs/evolution", { recursive: true });
 for (const critter of lines) {
   for (const to of [1, 2, 3] as Traits["stage"][]) {

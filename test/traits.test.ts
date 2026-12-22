@@ -83,6 +83,22 @@ for (const critter of critters) {
   });
 }
 
+test("the Froakie line hops, and leaps higher still for its move", () => {
+  const froakie = critters.find((critter) => critter.id === "froakie")!;
+  const body = ["skin", "navy"].map((name) => froakie.colourNames.indexOf(name) + 1);
+  for (const stage of [0, 2, 3] as const) {
+    // The lowest row of its body in each frame, so its splashes and bubbles don't count.
+    const feet = Array.from({ length: froakie.frames }, (_, i) =>
+      Math.floor(Math.max(...body.map((colour) => froakie.frame(i, { ...DEFAULT_TRAITS, stage }).lastIndexOf(colour))) / froakie.width),
+    );
+    const ground = Math.max(...feet);
+    const highest = (from: number, to: number) => ground - Math.min(...feet.slice(from, to));
+    assert.ok(highest(0, 40) > 8, `stage ${stage} hops ${highest(0, 40)}`);
+    assert.ok(highest(44, 80) > highest(0, 40) * 1.5, `stage ${stage} leaps ${highest(44, 80)}`);
+    assert.equal(feet[42], ground, "it lands between hops");
+  }
+});
+
 test("only the most recent traits are remembered", () => {
   let built = 0;
   const memo = perTraits((traits) => {
