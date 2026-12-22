@@ -242,7 +242,7 @@ export const froakie = defineKanto({
   stages: [FROAKIE, FROAKIE, FROGADIER, GRENINJA],
   colourNames: COLOUR_NAMES,
   key: { b: "skin", B: "skinLo", w: "pale", f: "foam", F: "foamLo", y: "iris", n: "navy", c: "cream", t: "scarf", T: "scarfLo", s: "crest", r: "red" },
-  poster: 78,
+  poster: 42,
   colourways: [
     {
       id: "classic",
