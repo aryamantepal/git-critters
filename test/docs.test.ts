@@ -9,13 +9,13 @@ import { critters } from "../src/critters/index.ts";
 import { workflowFile } from "../src/site/links.ts";
 import { starters } from "../src/site/starter.ts";
 import {
-  buildFroakieGif,
+  buildKalosGif,
   buildKantoGif,
   buildOgPng,
   buildShowcaseGif,
   encodePng,
-  FROAKIE_HEIGHT,
-  FROAKIE_WIDTH,
+  KALOS_HEIGHT,
+  KALOS_WIDTH,
   KANTO_HEIGHT,
   KANTO_WIDTH,
   OG_HEIGHT,
@@ -186,13 +186,13 @@ test("the README shows the Kanto banner, and it's byte-for-byte what the script 
   assert.deepEqual(new Uint8Array(gif), buildKantoGif(), "docs/kanto.gif is stale; run npm run showcase");
 });
 
-test("the README shows the Froakie banner, and it's byte-for-byte what the script renders", () => {
-  assert.ok(readme.split("## How it works")[0].includes('src="docs/froakie.gif"'), "the Froakie banner is missing above the fold");
-  const gif = readFileSync("docs/froakie.gif");
-  assert.equal(gif.readUInt16LE(6), FROAKIE_WIDTH);
-  assert.equal(gif.readUInt16LE(8), FROAKIE_HEIGHT);
-  assert.ok(gif.length < 1_000_000, `${gif.length} bytes`);
-  assert.deepEqual(new Uint8Array(gif), buildFroakieGif(), "docs/froakie.gif is stale; run npm run showcase");
+test("the README shows the Kalos banner, and it's byte-for-byte what the script renders", () => {
+  assert.ok(readme.split("## How it works")[0].includes('src="docs/kalos.gif"'), "the Kalos banner is missing above the fold");
+  const gif = readFileSync("docs/kalos.gif");
+  assert.equal(gif.readUInt16LE(6), KALOS_WIDTH);
+  assert.equal(gif.readUInt16LE(8), KALOS_HEIGHT);
+  assert.ok(gif.length < 1_500_000, `${gif.length} bytes`);
+  assert.deepEqual(new Uint8Array(gif), buildKalosGif(), "docs/kalos.gif is stale; run npm run showcase");
 });
 
 test("the preview site lets you pick a starter, and the README links to each one", () => {

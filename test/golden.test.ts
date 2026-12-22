@@ -57,6 +57,10 @@ const HASHES: Record<string, string> = {
   "bulbasaur/shiny": "5be1b80e0e93fbd0ede0d3a6760e973079f7618d152d48ca7c5f9a512dcc8745",
   "squirtle/classic": "5ef03041e090a53dbc628612cedd4b797857304208ec84e11bfb58aff942ec4f",
   "squirtle/shiny": "0742ff241f0872b9536e1e5d2a79eb278e490113e967ea1f66e3532b26369bd0",
+  "chespin/classic": "fedf567708d4e6e10173fe8da35c98d74a36a7f7f54a7a681450f992b16bea93",
+  "chespin/shiny": "70e037787d75defaf3ebd2e1ac8b99f52eaa766252523e73fce839e609acacf7",
+  "fennekin/classic": "3e73f907d8148105837c690acc8ee8aa6ba05d0bae2e30f9aa416b2947a442a8",
+  "fennekin/shiny": "9fb385f69f6d857bb6edece64d1b5464103027d0a98dc8c20975bae35ad66407",
   "froakie/classic": "6eec5eb8ff261f37cdbc0412eb7bcb57c78ecb6221bf98abe3a9e3b3fc4648f9",
   "froakie/shiny": "04da738219e1618952e7c18c35d7bb2083e179ae94f34d2ec315d1b43ce1f07b",
 };

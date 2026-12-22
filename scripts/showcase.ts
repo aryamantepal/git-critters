@@ -17,8 +17,8 @@ export const SHOWCASE_WIDTH = 1440;
 export const SHOWCASE_HEIGHT = 960;
 export const KANTO_WIDTH = 1440;
 export const KANTO_HEIGHT = 720;
-export const FROAKIE_WIDTH = 1080;
-export const FROAKIE_HEIGHT = 240;
+export const KALOS_WIDTH = 1080;
+export const KALOS_HEIGHT = 720;
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
@@ -71,6 +71,8 @@ const OG_CELLS: readonly ShowcaseCellSpec[] = [
 
 /** The Kanto banner: each line's forms top to bottom, in their own colours. */
 const KANTO_IDS = ["pikachu", "charmander", "bulbasaur", "squirtle"] as const;
+/** The Kalos banner, laid out the same way. */
+const KALOS_IDS = ["chespin", "fennekin", "froakie"] as const;
 const KANTO_FRAME_STEP = 2; // every other frame, so the moves still read
 const KANTO_DELAY_MS = 120;
 
@@ -184,9 +186,10 @@ export function buildKantoGif(): Uint8Array {
   return buildFormsGif(slots, KANTO_IDS.length, KANTO_WIDTH, KANTO_HEIGHT);
 }
 
-/** The README's Froakie banner: its three forms side by side, hopping and using their moves. */
-export function buildFroakieGif(): Uint8Array {
-  return buildFormsGif(([0, 2, 3] as const).map((stage) => formCell("froakie", stage)), 3, FROAKIE_WIDTH, FROAKIE_HEIGHT);
+/** The README's Kalos banner: its three lines, one row per form, using their moves. */
+export function buildKalosGif(): Uint8Array {
+  const slots = ([0, 2, 3] as const).flatMap((stage) => KALOS_IDS.map((id) => formCell(id, stage)));
+  return buildFormsGif(slots, KALOS_IDS.length, KALOS_WIDTH, KALOS_HEIGHT);
 }
 
 /** One form of a starter, or nothing for a middle form it doesn't have. */
@@ -314,9 +317,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const kanto = buildKantoGif();
   writeFileSync("docs/kanto.gif", kanto);
   console.log(`docs/kanto.gif: ${(kanto.length / 1000).toFixed(0)} KB, ${KANTO_WIDTH}x${KANTO_HEIGHT}`);
-  const froakie = buildFroakieGif();
-  writeFileSync("docs/froakie.gif", froakie);
-  console.log(`docs/froakie.gif: ${(froakie.length / 1000).toFixed(0)} KB, ${FROAKIE_WIDTH}x${FROAKIE_HEIGHT}`);
+  const kalos = buildKalosGif();
+  writeFileSync("docs/kalos.gif", kalos);
+  console.log(`docs/kalos.gif: ${(kalos.length / 1000).toFixed(0)} KB, ${KALOS_WIDTH}x${KALOS_HEIGHT}`);
   const png = buildOgPng();
   writeFileSync("site/og.png", png);
   console.log(`docs/showcase.gif: ${(gif.length / 1000).toFixed(0)} KB, ${SHOWCASE_WIDTH}x${SHOWCASE_HEIGHT}, ${FRAME_COUNT} frames`);

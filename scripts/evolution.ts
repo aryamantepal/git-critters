@@ -3,6 +3,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { bulbasaur } from "../src/critters/bulbasaur.ts";
 import { charmander } from "../src/critters/charmander.ts";
+import { chespin } from "../src/critters/chespin.ts";
+import { fennekin } from "../src/critters/fennekin.ts";
 import { froakie } from "../src/critters/froakie.ts";
 import type { KantoCritter } from "../src/critters/kanto.ts";
 import { pikachu } from "../src/critters/pikachu.ts";
@@ -10,7 +12,7 @@ import { squirtle } from "../src/critters/squirtle.ts";
 import { encodeGif } from "../src/engine/gif.ts";
 import type { Traits } from "../src/engine/traits.ts";
 
-const lines: readonly KantoCritter[] = [pikachu, charmander, bulbasaur, squirtle, froakie];
+const lines: readonly KantoCritter[] = [pikachu, charmander, bulbasaur, squirtle, chespin, fennekin, froakie];
 mkdirSync("docs/evolution", { recursive: true });
 for (const critter of lines) {
   for (const to of [1, 2, 3] as Traits["stage"][]) {
