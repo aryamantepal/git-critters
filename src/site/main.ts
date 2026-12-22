@@ -2,14 +2,16 @@ import { languageColourway } from "../activity/colourway.ts";
 import { HATCH_AFTER, poolFor } from "../activity/egg.ts";
 import { hasOtherCreature, OTHER_CREATURE_LEFTOVERS } from "../action/readme.ts";
 import { egg, FRESH_EGG } from "../critters/egg.ts";
-import { findCritter, NAMED_ONLY } from "../critters/index.ts";
+import { findCritter } from "../critters/index.ts";
 import { paletteOf, SCALE } from "../engine/critter.ts";
 import type { Colourway, Critter } from "../engine/critter.ts";
 import { DEFAULT_TRAITS } from "../engine/traits.ts";
 import type { Traits } from "../engine/traits.ts";
 import { CRITTER_SLOT, lookUpProfile, prepareReadme } from "./github.ts";
 import type { Profile } from "./github.ts";
-import { addLink, createRepoLink, isValidUsername } from "./links.ts";
+import { addLink, createRepoLink, editLink, isValidUsername } from "./links.ts";
+import { evolvesInto, formsOf, starterFromQuery, starters } from "./starter.ts";
+import type { Starter } from "./starter.ts";
 
 function element<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
@@ -30,7 +32,11 @@ const addedEgg = element<HTMLCanvasElement>("added-egg");
 const possibleHatchlings = element("possible-hatchlings");
 const hatchlingSearch = element<HTMLInputElement>("hatchling-search");
 const noHatchlings = element("no-hatchlings");
-const kantoCritters = element("kanto-critters");
+const starterGrid = element("starters");
+const noteTitle = element("note-title");
+const noteText = element("note-text");
+const addedTitle = element("added-title");
+const addedText = element("added-text");
 const viewReadme = element<HTMLAnchorElement>("view-readme");
 const closeAdded = element<HTMLButtonElement>("close-added");
 const doneAdded = element<HTMLButtonElement>("done-added");
@@ -38,12 +44,10 @@ const doneAdded = element<HTMLButtonElement>("done-added");
 const state = {
   languages: [] as string[],
   profile: null as Profile | null,
+  /** What the workflow will ask for: a starter, or null for the egg. */
+  starter: null as Starter | null,
   previewCritter: egg as Critter,
 };
-
-function eggColourway(): Colourway {
-  return state.languages.length ? languageColourway(egg, state.languages) : egg.colourways[0];
-}
 
 function colourwayFor(critter: Critter): Colourway {
   return state.languages.length ? languageColourway(critter, state.languages) : critter.colourways[0];
@@ -70,6 +74,8 @@ const player = {
   image: null as ImageData | null,
   lookup: new Uint32Array(1) as Uint32Array,
   index: 0,
+  /** Which of a starter's forms is showing. It moves on to the next one each loop. */
+  form: 0,
   last: 0,
   playing: !matchMedia("(prefers-reduced-motion: reduce)").matches,
 
@@ -84,12 +90,17 @@ const player = {
     stage.setAttribute("aria-label", critter.alt);
     this.lookup = colourLookup(critter, colourwayFor(critter));
     this.index = critter.poster;
+    this.form = 0;
     this.draw();
   },
 
   draw(): void {
     const critter = state.previewCritter;
-    const traits = critter === egg ? FRESH_EGG : DEFAULT_TRAITS;
+    let traits = critter === egg ? FRESH_EGG : DEFAULT_TRAITS;
+    if (critter === state.starter) {
+      const forms = formsOf(state.starter);
+      traits = { ...DEFAULT_TRAITS, stage: forms[this.form % forms.length].stage };
+    }
     paint(this.context, this.image!, critter.frame(this.index, traits), this.lookup);
   },
 
@@ -100,6 +111,7 @@ const player = {
       if (now - this.last >= critter.delayMs) {
         while (now - this.last >= critter.delayMs) {
           this.index = (this.index + 1) % critter.frames;
+          if (this.index === 0) this.form++;
           this.last += critter.delayMs;
         }
         this.draw();
@@ -157,28 +169,51 @@ function drawThumbnail(canvas: HTMLCanvasElement, critter: Critter, way: Colourw
 
 interface HatchlingCard {
   critter: Critter;
-  /** What the thumbnail shows: the full-grown critter, or for a Kanto line its first form. */
+  /** What the thumbnail shows: the full-grown critter, or a starter's first form. */
   traits: Traits;
   button: HTMLButtonElement;
   canvas: HTMLCanvasElement;
 }
 
 const hatchlingCards: HatchlingCard[] = [];
-const kantoCards: HatchlingCard[] = [];
+/** The egg, then the starters. */
+const starterCards: HatchlingCard[] = [];
 
+/** Show one of the egg's possible hatchlings. It's only a look, so the egg is what gets added. */
 function choosePreview(critter: Critter): void {
-  state.previewCritter = critter;
-  for (const card of [...hatchlingCards, ...kantoCards]) card.button.setAttribute("aria-pressed", String(card.critter === critter));
-  refreshPreview();
+  choose(null, critter);
 }
 
-function makeCard(critter: Critter, label: string, traits: Traits): HatchlingCard {
+/** Choose what gets added, and what the preview shows. The address keeps the choice, so it can be shared. */
+function choose(starter: Starter | null, previewCritter: Critter = starter ?? egg): void {
+  state.starter = starter;
+  state.previewCritter = previewCritter;
+  const url = new URL(location.href);
+  if (starter) url.searchParams.set("critter", starter.id);
+  else url.searchParams.delete("critter");
+  if (url.href !== location.href) history.replaceState(history.state, "", url);
+  renderChoice();
+  refreshPreview();
+  renderAction();
+}
+
+function renderChoice(): void {
+  const { starter, previewCritter } = state;
+  for (const { critter, button } of starterCards) button.setAttribute("aria-pressed", String(critter === (starter ?? egg)));
+  for (const { critter, button } of hatchlingCards) button.setAttribute("aria-pressed", String(critter === previewCritter));
+  noteTitle.textContent = starter ? `${starter.name} evolves with you` : "Your hatchling is a surprise";
+  noteText.textContent = starter
+    ? `It becomes ${evolvesInto(starter)}. The preview shows each form in turn, and yours starts in the one you've already earned.`
+    : "Your username always leads to the same critter. The egg cracks as you contribute and reveals it when it hatches.";
+}
+
+function makeCard(critter: Critter, label: string, traits: Traits, action: string, onChoose: () => void): HatchlingCard {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "hatchling-card";
   button.setAttribute("aria-pressed", "false");
-  button.setAttribute("aria-label", `Preview ${label}`);
-  button.addEventListener("click", () => choosePreview(critter));
+  button.setAttribute("aria-label", `${action} ${label}`);
+  button.addEventListener("click", onChoose);
   const canvas = document.createElement("canvas");
   canvas.width = 168;
   canvas.height = 128;
@@ -194,28 +229,28 @@ function buildPossibleHatchlings(): void {
   possibleHatchlings.replaceChildren();
   // Only what a workflow added now can hatch, so a critter waiting on its activation time stays hidden.
   for (const { id } of poolFor(new Date())) {
-    const card = makeCard(findCritter(id)!, findCritter(id)!.name, DEFAULT_TRAITS);
+    const critter = findCritter(id)!;
+    const card = makeCard(critter, critter.name, DEFAULT_TRAITS, "Preview", () => choosePreview(critter));
     possibleHatchlings.append(card.button);
     hatchlingCards.push(card);
   }
 }
 
-/** The Kanto critters, which you pick by name: each card shows the first form and every form it evolves into. */
-function buildKantoCritters(): void {
-  kantoCards.length = 0;
-  kantoCritters.replaceChildren();
-  for (const id of NAMED_ONLY) {
-    const critter = findCritter(id)! as Critter & { formAt?(stage: Traits["stage"]): string };
-    const forms = critter.formAt ? ([0, 1, 2, 3] as const).map((stage) => critter.formAt!(stage)) : [critter.name];
-    const label = forms.filter((form, at) => forms.indexOf(form) === at).join(" → ");
-    const card = makeCard(critter, label, { ...DEFAULT_TRAITS, stage: 0 });
-    kantoCritters.append(card.button);
-    kantoCards.push(card);
+/** What you can add: the egg, or a starter, whose card shows its first form and names every form. */
+function buildStarters(): void {
+  starterCards.length = 0;
+  starterCards.push(makeCard(egg, "Mystery egg", FRESH_EGG, "Choose", () => choose(null)));
+  for (const starter of starters) {
+    const label = formsOf(starter)
+      .map(({ name }) => name)
+      .join(" → ");
+    starterCards.push(makeCard(starter, label, { ...DEFAULT_TRAITS, stage: 0 }, "Choose", () => choose(starter)));
   }
+  starterGrid.replaceChildren(...starterCards.map(({ button }) => button));
 }
 
 function drawPossibleHatchlings(): void {
-  for (const { critter, canvas, traits } of [...hatchlingCards, ...kantoCards]) {
+  for (const { critter, canvas, traits } of [...hatchlingCards, ...starterCards]) {
     drawThumbnail(canvas, critter, colourwayFor(critter), traits);
   }
 }
@@ -231,8 +266,9 @@ function filterHatchlings(): void {
   noHatchlings.hidden = matches > 0;
 }
 
-function drawAddedEgg(): void {
-  drawThumbnail(addedEgg, egg, eggColourway(), FRESH_EGG);
+function drawAdded(): void {
+  const critter = state.starter ?? egg;
+  drawThumbnail(addedEgg, critter, colourwayFor(critter), state.starter ? { ...DEFAULT_TRAITS, stage: 0 } : FRESH_EGG);
 }
 
 /** The colour that says the most about the egg's current colourway. */
@@ -248,7 +284,7 @@ function refreshPreview(): void {
   document.documentElement.style.setProperty("--accent", hex);
   document.documentElement.style.setProperty("--on-accent", light ? "#1a1208" : "#ffffff");
   player.load();
-  drawAddedEgg();
+  drawAdded();
   drawPossibleHatchlings();
 }
 
@@ -271,7 +307,7 @@ function renderAction(): void {
     setAdd("Add to my GitHub", null);
     statusLine.textContent = usernameInput.value.trim()
       ? "That doesn't look like a GitHub username."
-      : "Enter your username to preview the egg on your own profile.";
+      : `Enter your username to preview ${state.starter?.name ?? "the egg"} on your own profile.`;
     return;
   }
   switch (profile.kind) {
@@ -288,11 +324,14 @@ function renderAction(): void {
       statusLine.textContent = `GitHub shows a profile README from a repo called ${profile.login}, and you don't have one yet. Create it, then come back here.`;
       break;
     case "ready":
-      if (profile.installed) {
+      if (profile.installed && state.starter) {
+        setAdd("Edit my workflow", editLink(profile.login, profile.branch));
+        statusLine.textContent = `You already have a git-critter. To switch to ${state.starter.name}, put "critter: ${state.starter.id}" under "with:" in your workflow, and remove any "colour:" line.`;
+      } else if (profile.installed) {
         setAdd("View my README", profileReadmeUrl(profile.login));
         statusLine.textContent = "Your git-critter is already set up and growing with your activity.";
       } else {
-        setAdd("Add to my GitHub", addLink(profile.login, profile.branch), true);
+        setAdd("Add to my GitHub", addLink(profile.login, profile.branch, state.starter?.id), true);
         statusLine.textContent = !profile.readmeHtml
           ? "You don't have a README yet, so this will start one."
           : hasOtherCreature(profile.readmeHtml)
@@ -301,7 +340,7 @@ function renderAction(): void {
       }
       break;
     case "unknown":
-      setAdd("Add to my GitHub", addLink(profile.login, "main"), true);
+      setAdd("Add to my GitHub", addLink(profile.login, "main", state.starter?.id), true);
       statusLine.textContent = "GitHub isn't answering lookups from here right now, so this shows sample text. The button still works.";
       break;
   }
@@ -342,7 +381,12 @@ function rememberInstall(login: string | null): void {
 
 function showAdded(login: string): void {
   viewReadme.href = profileReadmeUrl(login);
-  drawAddedEgg();
+  drawAdded();
+  const { starter } = state;
+  addedTitle.textContent = `Your ${starter ? starter.name : "egg"} is in its new home.`;
+  addedText.textContent = starter
+    ? "GitHub is drawing it now. Check your profile README to see it, and watch it evolve as you contribute."
+    : "GitHub is drawing it now. Check your profile README to see the egg and watch it crack as you contribute.";
   if (!addedDialog.open) addedDialog.showModal();
 }
 
@@ -464,12 +508,11 @@ pauseButton.addEventListener("click", () => {
 
 element("hatch-after").textContent = String(HATCH_AFTER);
 buildPossibleHatchlings();
-buildKantoCritters();
+buildStarters();
 filterHatchlings();
 renderPause();
-refreshPreview();
 showReadme(null);
-renderAction();
+choose(starterFromQuery(location.search));
 requestAnimationFrame((time) => {
   player.last = time;
   player.tick(time);
