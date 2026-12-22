@@ -16,7 +16,7 @@ import type { Traits } from "../src/engine/traits.ts";
 export const SHOWCASE_WIDTH = 1440;
 export const SHOWCASE_HEIGHT = 960;
 export const KANTO_WIDTH = 1440;
-export const KANTO_HEIGHT = 480;
+export const KANTO_HEIGHT = 720;
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
@@ -67,7 +67,7 @@ const OG_CELLS: readonly ShowcaseCellSpec[] = [
   { id: "robot", languages: ["C#", "Java"] },
 ];
 
-/** The Kanto banner: each line's first form above its last, in their own colours. */
+/** The Kanto banner: each line's forms top to bottom, in their own colours. */
 const KANTO_IDS = ["pikachu", "charmander", "bulbasaur", "squirtle"] as const;
 const KANTO_FRAME_STEP = 2; // every other frame, so the moves still read
 const KANTO_DELAY_MS = 120;
@@ -177,12 +177,16 @@ export function buildShowcaseGif(): Uint8Array {
 
 /** The README's Kanto banner: the four lines before and after they evolve, using their moves. */
 export function buildKantoGif(): Uint8Array {
-  const list: Cell[] = ([0, 3] as const).flatMap((stage) =>
-    KANTO_IDS.map((id): Cell => {
-      const critter = findCritter(id)!;
+  // One row per form: first, middle and last. A line with no middle form leaves that cell empty.
+  const slots: (Cell | null)[] = ([0, 2, 3] as const).flatMap((stage) =>
+    KANTO_IDS.map((id): Cell | null => {
+      const critter = findCritter(id)! as Critter & { formAt(stage: Traits["stage"]): string };
+      if (stage === 2 && critter.formAt(2) === critter.formAt(0)) return null;
       return { critter, way: critter.colourways[0], traits: { stage, marks: 0, mood: "steady" } };
     }),
   );
+  const list = slots.filter((cell): cell is Cell => cell !== null);
+  const positions = slots.flatMap((cell, at) => (cell ? [at] : []));
   const paletteParts = [0, 0, 0];
   const offsets: number[] = [];
   for (const { critter, way } of list) {
@@ -202,8 +206,8 @@ export function buildKantoGif(): Uint8Array {
         critter.frame(f, traits),
         critter,
         offsets[cell],
-        (cell % KANTO_IDS.length) * cellWidth,
-        Math.floor(cell / KANTO_IDS.length) * cellHeight,
+        (positions[cell] % KANTO_IDS.length) * cellWidth,
+        Math.floor(positions[cell] / KANTO_IDS.length) * cellHeight,
         CELL_SCALE,
       );
     });

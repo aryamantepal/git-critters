@@ -13,7 +13,7 @@ Pixel-art critters for your GitHub profile README. Add an egg in one click and d
 Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. [Pick one by name](#kanto-critters).
 
 <a href="#kanto-critters">
-  <img src="docs/kanto.gif" width="720" alt="Pikachu, Charmander, Bulbasaur and Squirtle above Raichu, Charizard, Venusaur and Blastoise, each walking and using its moves" />
+  <img src="docs/kanto.gif" width="720" alt="Each Kanto line from first form to last: Pikachu to Raichu, Charmander to Charmeleon to Charizard, Bulbasaur to Ivysaur to Venusaur, and Squirtle to Wartortle to Blastoise, each walking and using its moves" />
 </a>
 
 ## How it works
