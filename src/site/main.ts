@@ -2,7 +2,7 @@ import { languageColourway } from "../activity/colourway.ts";
 import { HATCH_AFTER, poolFor } from "../activity/egg.ts";
 import { hasOtherCreature, OTHER_CREATURE_LEFTOVERS } from "../action/readme.ts";
 import { egg, FRESH_EGG } from "../critters/egg.ts";
-import { findCritter } from "../critters/index.ts";
+import { findCritter, NAMED_ONLY } from "../critters/index.ts";
 import { paletteOf, SCALE } from "../engine/critter.ts";
 import type { Colourway, Critter } from "../engine/critter.ts";
 import { DEFAULT_TRAITS } from "../engine/traits.ts";
@@ -30,6 +30,7 @@ const addedEgg = element<HTMLCanvasElement>("added-egg");
 const possibleHatchlings = element("possible-hatchlings");
 const hatchlingSearch = element<HTMLInputElement>("hatchling-search");
 const noHatchlings = element("no-hatchlings");
+const kantoCritters = element("kanto-critters");
 const viewReadme = element<HTMLAnchorElement>("view-readme");
 const closeAdded = element<HTMLButtonElement>("close-added");
 const doneAdded = element<HTMLButtonElement>("done-added");
@@ -156,16 +157,36 @@ function drawThumbnail(canvas: HTMLCanvasElement, critter: Critter, way: Colourw
 
 interface HatchlingCard {
   critter: Critter;
+  /** What the thumbnail shows: the full-grown critter, or for a Kanto line its first form. */
+  traits: Traits;
   button: HTMLButtonElement;
   canvas: HTMLCanvasElement;
 }
 
 const hatchlingCards: HatchlingCard[] = [];
+const kantoCards: HatchlingCard[] = [];
 
 function choosePreview(critter: Critter): void {
   state.previewCritter = critter;
-  for (const card of hatchlingCards) card.button.setAttribute("aria-pressed", String(card.critter === critter));
+  for (const card of [...hatchlingCards, ...kantoCards]) card.button.setAttribute("aria-pressed", String(card.critter === critter));
   refreshPreview();
+}
+
+function makeCard(critter: Critter, label: string, traits: Traits): HatchlingCard {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "hatchling-card";
+  button.setAttribute("aria-pressed", "false");
+  button.setAttribute("aria-label", `Preview ${label}`);
+  button.addEventListener("click", () => choosePreview(critter));
+  const canvas = document.createElement("canvas");
+  canvas.width = 168;
+  canvas.height = 128;
+  canvas.setAttribute("aria-hidden", "true");
+  const name = document.createElement("span");
+  name.textContent = label;
+  button.append(canvas, name);
+  return { critter, traits, button, canvas };
 }
 
 function buildPossibleHatchlings(): void {
@@ -173,28 +194,28 @@ function buildPossibleHatchlings(): void {
   possibleHatchlings.replaceChildren();
   // Only what a workflow added now can hatch, so a critter waiting on its activation time stays hidden.
   for (const { id } of poolFor(new Date())) {
-    const critter = findCritter(id)!;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "hatchling-card";
-    button.setAttribute("aria-pressed", "false");
-    button.setAttribute("aria-label", `Preview ${critter.name}`);
-    button.addEventListener("click", () => choosePreview(critter));
-    const canvas = document.createElement("canvas");
-    canvas.width = 168;
-    canvas.height = 128;
-    canvas.setAttribute("aria-hidden", "true");
-    const name = document.createElement("span");
-    name.textContent = critter.name;
-    button.append(canvas, name);
-    possibleHatchlings.append(button);
-    hatchlingCards.push({ critter, button, canvas });
+    const card = makeCard(findCritter(id)!, findCritter(id)!.name, DEFAULT_TRAITS);
+    possibleHatchlings.append(card.button);
+    hatchlingCards.push(card);
+  }
+}
+
+/** The Kanto critters, which you pick by name: each card shows the first form and where it ends up. */
+function buildKantoCritters(): void {
+  kantoCards.length = 0;
+  kantoCritters.replaceChildren();
+  for (const id of NAMED_ONLY) {
+    const critter = findCritter(id)! as Critter & { formAt?(stage: Traits["stage"]): string };
+    const label = critter.formAt ? `${critter.formAt(0)} → ${critter.formAt(3)}` : critter.name;
+    const card = makeCard(critter, label, { ...DEFAULT_TRAITS, stage: 0 });
+    kantoCritters.append(card.button);
+    kantoCards.push(card);
   }
 }
 
 function drawPossibleHatchlings(): void {
-  for (const { critter, canvas } of hatchlingCards) {
-    drawThumbnail(canvas, critter, colourwayFor(critter), DEFAULT_TRAITS);
+  for (const { critter, canvas, traits } of [...hatchlingCards, ...kantoCards]) {
+    drawThumbnail(canvas, critter, colourwayFor(critter), traits);
   }
 }
 
@@ -216,7 +237,7 @@ function drawAddedEgg(): void {
 /** The colour that says the most about the egg's current colourway. */
 function accentOf(way: Colourway): string {
   const colours = way.colours as Record<string, string>;
-  return colours.body ?? Object.values(colours)[2];
+  return colours.body ?? colours.energy ?? Object.values(colours)[2];
 }
 
 function refreshPreview(): void {
@@ -442,6 +463,7 @@ pauseButton.addEventListener("click", () => {
 
 element("hatch-after").textContent = String(HATCH_AFTER);
 buildPossibleHatchlings();
+buildKantoCritters();
 filterHatchlings();
 renderPause();
 refreshPreview();
