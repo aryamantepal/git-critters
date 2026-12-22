@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addLink, createRepoLink, cronFor, editLink, isValidUsername, WORKFLOW_PATH, workflowFile } from "../src/site/links.ts";
+import { evolvesInto, formsOf, starterFromQuery, starters } from "../src/site/starter.ts";
+import { stageFor } from "../src/activity/traits.ts";
 
 test("the link opens the new-file page with the automatic hatchling workflow filled in", () => {
   const url = new URL(addLink("sam", "main"));
@@ -17,6 +19,36 @@ test("the generated workflow has no species, egg or colour selection", () => {
   assert.match(file, /uses: aryamantepal\/git-critters@v1/);
   assert.match(file, /^          activity: true$/m);
   assert.doesNotMatch(file, /^          (critter|egg|colour):/m);
+});
+
+test("picking a starter adds only its critter line and its own comment", () => {
+  for (const { id } of starters) {
+    const file = workflowFile("sam", id);
+    assert.match(file, new RegExp(`^          activity: true\\n          critter: ${id}\\n$`, "m"));
+    assert.doesNotMatch(file, /egg/);
+    const url = new URL(addLink("sam", "main", id));
+    assert.equal(url.searchParams.get("value"), file);
+    assert.ok(addLink("a-rather-long-github-username-of-39-char", "main", id).length < 2000);
+    const jobs = (text: string) => text.slice(text.indexOf("name: Critter"));
+    assert.equal(jobs(file).replace(`          critter: ${id}\n`, ""), jobs(workflowFile("sam")));
+  }
+});
+
+test("a link can ask for a starter, and anything else gets the egg", () => {
+  assert.equal(starterFromQuery("?critter=charmander")?.id, "charmander");
+  assert.equal(starterFromQuery("?utm=x&critter=Pikachu")?.id, "pikachu");
+  for (const search of ["", "?critter=", "?critter=dragon", "?critter=egg", "?critter=<b>"]) {
+    assert.equal(starterFromQuery(search), null, search);
+  }
+});
+
+test("a starter's forms and thresholds are the ones the Action draws", () => {
+  const [pikachu, charmander] = ["pikachu", "charmander"].map((id) => starters.find((starter) => starter.id === id)!);
+  assert.equal(evolvesInto(charmander), "Charmeleon from 1,000 lifetime contributions and Charizard from 5,000");
+  assert.equal(evolvesInto(pikachu), "Raichu from 5,000 lifetime contributions");
+  for (const starter of starters) {
+    for (const { name, from } of formsOf(starter)) assert.equal(starter.formAt(stageFor(from)), name);
+  }
 });
 
 test("the workflow runs nightly, on demand and one run at a time", () => {

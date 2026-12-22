@@ -26,11 +26,18 @@ export function isValidUsername(name: string): boolean {
   return USERNAME.test(name);
 }
 
-/** The one small file someone commits to get their username-derived hatchling. */
-export function workflowFile(login?: string): string {
+/**
+ * The one small file someone commits to get their critter: the hatchling chosen from
+ * their username, or the starter they picked, by id.
+ */
+export function workflowFile(login?: string, starter?: string): string {
   const cron = login === undefined ? DEFAULT_CRON : cronFor(login);
+  const about = starter
+    ? "Your lifetime contributions decide which form it has evolved into"
+    : "Your username determines which critter is inside the egg";
+  const pick = starter ? `\n          critter: ${starter}` : "";
   return `# Draws a pixel-art critter from your GitHub activity and adds it to this README.
-# Your username determines which critter is inside the egg: ${SITE_URL}
+# ${about}: ${SITE_URL}
 name: Critter
 
 on:
@@ -52,15 +59,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ${ACTION}
         with:
-          activity: true
+          activity: true${pick}
 `;
 }
 
 /** GitHub's new-file page with the workflow already filled in, ready to commit. */
-export function addLink(login: string, branch: string): string {
+export function addLink(login: string, branch: string, starter?: string): string {
   const query = new URLSearchParams({
     filename: WORKFLOW_PATH,
-    value: workflowFile(login),
+    value: workflowFile(login, starter),
     message: "Add a git-critter to my profile",
   });
   return `https://github.com/${login}/${login}/new/${encodeURIComponent(branch)}?${query}`;

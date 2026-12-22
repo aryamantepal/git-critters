@@ -1,6 +1,6 @@
 # git-critters
 
-Pixel-art critters for your GitHub profile README. Add an egg in one click and discover the hatchling chosen from your username.
+Pixel-art critters for your GitHub profile README. Add an egg in one click and discover the hatchling chosen from your username, or pick a starter that evolves.
 
 **[Add a critter](https://critters.aryamantepal.com)**
 
@@ -10,7 +10,7 @@ Pixel-art critters for your GitHub profile README. Add an egg in one click and d
 
 ### Kanto critters that evolve
 
-Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. [Pick one by name](#kanto-critters).
+Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. Each one uses its moves: Thunderbolt and Electro Ball, Ember and Scratch, Razor Leaf and Vine Whip, Water Gun and Bubble. Pick your starter: [Pikachu](https://critters.aryamantepal.com/?critter=pikachu), [Charmander](https://critters.aryamantepal.com/?critter=charmander), [Bulbasaur](https://critters.aryamantepal.com/?critter=bulbasaur) or [Squirtle](https://critters.aryamantepal.com/?critter=squirtle).
 
 <a href="#kanto-critters">
   <img src="docs/kanto.gif" width="720" alt="Each Kanto line from first form to last: Pikachu to Raichu, Charmander to Charmeleon to Charizard, Bulbasaur to Ivysaur to Venusaur, and Squirtle to Wartortle to Blastoise, each walking and using its moves" />
@@ -18,7 +18,7 @@ Pikachu, Charmander, Bulbasaur and Squirtle evolve as your contributions grow. E
 
 ## How it works
 
-1. On the site, enter your GitHub username. The preview shows the egg with your real README content, in GitHub's light and dark themes.
+1. On the site, keep the mystery egg or pick a starter, then enter your GitHub username. The preview shows it with your real README content, in GitHub's light and dark themes.
 2. **Add to my GitHub** opens GitHub's new-file page with one small workflow already filled in.
 3. You commit it. Choose "Create a new branch" on that screen if you'd rather review it as a pull request.
 4. The workflow draws the critter, saves `critter.gif`, and adds a starter block to your README. If you already show a koi from [git-koi](https://github.com/yalongwastaken/git-koi), the critter takes its place instead. Your other text stays as it is.
@@ -30,13 +30,13 @@ The workflow starts with a speckled egg coloured from your languages. The egg cr
 
 The count starts the day you add the workflow, not from your lifetime total, so everyone starts with an egg. The date comes from the first commit of the workflow file, so there's nothing extra stored in your repo.
 
-There is no species picker. The critter is deterministically chosen from your username, so the same username always receives the same hatchling, and it never changes once hatched. Nothing in the workflow, logs, commit messages or image description says which one it is until it hatches.
+You can't pick what hatches. The critter is deterministically chosen from your username, so the same username always receives the same hatchling, and it never changes once hatched. Nothing in the workflow, logs, commit messages or image description says which one it is until it hatches.
 
 There's nothing to sign in to and no server. Everything on the site runs in your browser, and the workflow runs on your repo's own GitHub Actions with its built-in token.
 
 ### What your activity changes
 
-Your username decides the species. Your activity decides how it looks.
+Your username decides the species, unless you picked a starter. Your activity decides how it looks.
 
 | Activity | Changes | Levels |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Your username decides the species. Your activity decides how it looks.
 
 Marks follow the longest streak, not the current one, so missing a day doesn't take one away, though a streak stops counting once it's more than a year old. Days are UTC.
 
-The site can't read contributions without a token, so its preview shows the fresh egg in your real language colours. The real critter comes from your activity when the workflow runs.
+The site can't read contributions without a token, so its preview shows the fresh egg in your real language colours, or each of a starter's forms in turn. The real critter comes from your activity when the workflow runs.
 
 If GitHub's data can't be read, the critter you already have stays and the run still passes, with a warning. On a first run it draws an uncracked egg.
 
@@ -85,7 +85,7 @@ jobs:
           activity: true
 ```
 
-The site and the workflow above intentionally offer no species choice. For backwards compatibility, the lower-level Action still accepts these older explicit `critter` and `colour` values:
+For a starter, add its `critter` line under `with:`, which is what the site does when you pick one. The site doesn't offer the other critters by name, since those come from the egg, but for backwards compatibility the Action still accepts these explicit `critter` and `colour` values:
 
 | `critter` | `colour` |
 | --- | --- |
@@ -109,7 +109,7 @@ The site and the workflow above intentionally offer no species choice. For backw
 
 ### Kanto critters
 
-`pikachu`, `charmander`, `bulbasaur` and `squirtle` are only available by name, not from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
+`pikachu`, `charmander`, `bulbasaur` and `squirtle` are the starters you can pick on the site. They never hatch from the egg. Their size stage picks the form they've evolved into, so they evolve as your lifetime contributions grow:
 
 | `critter` | Under 1,000 | From 1,000 | From 5,000 |
 | --- | --- | --- | --- |
@@ -122,7 +122,7 @@ Their own colours stay as they are, and your languages tint only their sparks, e
 
 <img src="docs/evolution/charmander-2.gif" width="360" alt="Animated pixel art of Charmeleon glowing white and evolving into Charizard" />
 
-Leaving `critter` and `colour` out gives you the automatic egg and language colours. Existing workflows with `critter: surprise`, a named critter, `egg`, or a fixed `colour` continue to work, but the site no longer generates those choices.
+Leaving `critter` and `colour` out gives you the automatic egg and language colours. Existing workflows with `critter: surprise`, a named critter, `egg`, or a fixed `colour` continue to work, but apart from the starters, the site doesn't generate those choices.
 
 ### Customise the README layout
 

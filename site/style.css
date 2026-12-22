@@ -104,7 +104,8 @@ fieldset {
   font-size: 13px;
 }
 
-.possible-hatchlings h2 {
+.possible-hatchlings h2,
+.starters h2 {
   margin: 0 0 8px;
   color: var(--muted);
   font: 600 12px/1 var(--mono);
@@ -178,19 +179,8 @@ fieldset {
   outline-offset: 2px;
 }
 
-.kanto {
-  margin-top: 18px;
-}
-
-.kanto-note {
-  margin: 0 0 10px;
-  color: var(--muted);
-  font: 13px/1.5 var(--sans);
-}
-
-.kanto-note code {
-  font: 12px/1.4 var(--mono);
-  color: var(--text);
+.starters .hatchling-card:first-child {
+  grid-column: 1 / -1;
 }
 
 .hatchling-card[hidden],

@@ -7,6 +7,7 @@ import { HATCH_AFTER } from "../src/activity/egg.ts";
 import { LIVELY_FROM, MARKS_FROM, STAGE_FROM } from "../src/activity/traits.ts";
 import { critters } from "../src/critters/index.ts";
 import { workflowFile } from "../src/site/links.ts";
+import { starters } from "../src/site/starter.ts";
 import {
   buildKantoGif,
   buildOgPng,
@@ -63,7 +64,7 @@ test("the preview site has a browser icon", () => {
   assert.ok(existsSync("site/favicon.png"));
 });
 
-test("the preview site has searchable previews without an install-time picker", () => {
+test("the preview site keeps the egg's hatchlings to a searchable preview", () => {
   const html = readFileSync("site/index.html", "utf8");
   assert.ok(!html.includes('id="critter-search"'), "the species search should be gone");
   assert.ok(!html.includes('id="critters"'), "the species picker should be gone");
@@ -182,8 +183,8 @@ test("the README shows the Kanto banner, and it's byte-for-byte what the script 
   assert.deepEqual(new Uint8Array(gif), buildKantoGif(), "docs/kanto.gif is stale; run npm run showcase");
 });
 
-test("the preview site lists the Kanto critters you pick by name", () => {
+test("the preview site lets you pick a starter, and the README links to each one", () => {
   const html = readFileSync("site/index.html", "utf8");
-  assert.ok(html.includes('id="kanto-critters"'), "missing the Kanto section");
-  assert.ok(html.includes("critter: pikachu"), "the Kanto section should say how to pick one");
+  assert.ok(html.includes('id="starters"'), "missing the starter picker");
+  for (const { id } of starters) assert.ok(readme.includes(`https://critters.aryamantepal.com/?critter=${id}`), id);
 });
