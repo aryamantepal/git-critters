@@ -1835,10 +1835,12 @@ var THROW = 0.88;
 var BALL_LIFE = 84;
 var BALL_FADE = 24;
 var BALL_RADIUS = 5;
+var REST_MOVE_FROM = 0.82;
+var REST_MOVE_TO = 0.98;
 var START = 0.1;
 var LAPS = { resting: 1, steady: 1, lively: 2 };
 var smoothstep = (t) => t * t * (3 - 2 * t);
-function buildPoses3(sprite, mood) {
+function buildPoses3(sprite, mood, restMove) {
   const laps = LAPS[mood];
   const reach = mood === "resting" ? 0 : Math.min(44, (WIDTH4 - sprite.width) / 2 - 16);
   const blinks = blinkFrames(mood, [24, 92, 158], FRAMES4);
@@ -1848,6 +1850,8 @@ function buildPoses3(sprite, mood) {
     let facing = 1;
     let bob = 0;
     let move = -1;
+    let rest = -1;
+    let lunge = 0;
     if (u < STOP) {
       const t = (u - WALK_RIGHT) / (STOP - WALK_RIGHT);
       along = -1 + 2 * smoothstep(t);
@@ -1862,14 +1866,22 @@ function buildPoses3(sprite, mood) {
       bob = Math.abs(Math.sin(Math.PI * STEPS * t));
     } else {
       facing = -1;
+      if (restMove) {
+        facing = 1;
+        if (u >= REST_MOVE_FROM && u < REST_MOVE_TO) {
+          rest = (u - REST_MOVE_FROM) / (REST_MOVE_TO - REST_MOVE_FROM);
+          lunge = rest < 0.5 ? 3 * Math.sin(Math.PI * Math.min(1, rest / 0.3)) : 0;
+        }
+      }
     }
     if (mood === "resting") facing = 1;
     return {
-      x: WIDTH4 / 2 + along * reach,
+      x: WIDTH4 / 2 + along * reach + facing * round(lunge),
       top: GROUND - sprite.height + 1 - round(1.6 * bob),
       facing,
       blink: blinks.has(i),
-      move
+      move,
+      rest
     };
   });
 }
@@ -2065,6 +2077,116 @@ function drawBall(canvas, ball, index, C15) {
     }
   }
 }
+function clip(mask) {
+  for (let y = 0; y < HEIGHT4; y++) {
+    for (let x = 0; x < WIDTH4; x++) {
+      if (x < MARGIN4 || y < MARGIN4 || x >= WIDTH4 - MARGIN4 || y >= HEIGHT4 - MARGIN4) mask.bits[y * WIDTH4 + x] = 0;
+    }
+  }
+  return mask;
+}
+function fadeOut(mask, fade, index) {
+  if (fade <= 0) return mask;
+  for (let i = 0; i < mask.bits.length; i++) {
+    if (mask.bits[i] && (i % WIDTH4 * 7 + Math.floor(i / WIDTH4) * 13 + index * 5) % 10 / 10 < fade) mask.bits[i] = 0;
+  }
+  return mask;
+}
+function glowLine(canvas, line, C15) {
+  canvas.fill(line.grown(), C15.energy);
+  canvas.fill(line, C15.flash);
+}
+function drawRestMove(canvas, effect, sprite, pose, index, C15) {
+  if (pose.rest < 0 || effect === "electric") return;
+  const t = pose.rest;
+  const f = pose.facing;
+  const size = sprite.height / 26;
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  if (effect === "fire") {
+    const front = round(pose.x + f * (sprite.width / 2 + 4));
+    const mid = ey + round(4 * size);
+    const reach = round(7 * size);
+    const fade = clamp((t - 0.6) / 0.4, 0, 1);
+    for (let n = 0; n < 3; n++) {
+      const drawn = clamp((t - n * 0.1) / 0.18, 0, 1);
+      if (drawn <= 0) continue;
+      const x0 = front + f * (n * 4 - 2);
+      const top = [x0 - f * 3, mid - reach];
+      const end = [x0 + f * (-3 + 6 * drawn), mid - reach + 2 * reach * drawn];
+      const claw = clip(canvas.mask().addLine([top, end]));
+      if (fade > 0) {
+        const rim = fadeOut(claw.grown(), fade, index);
+        canvas.fill(rim, C15.energy);
+      } else {
+        glowLine(canvas, claw, C15);
+      }
+    }
+    return;
+  }
+  if (effect === "water") {
+    const bubbles2 = 4;
+    for (let n = 0; n < bubbles2; n++) {
+      const born = n * 0.12;
+      const pops = 0.62 + n * 0.1;
+      if (t < born || t > pops + 0.08) continue;
+      const age = (Math.min(t, pops) - born) * 34;
+      const r = Math.min(1 + age * 0.6, 2.4 + size + n % 2);
+      const x = ex + f * (4 + age * 1.5);
+      const y = ey - 2 - age * 0.35 + Math.sin(age * 0.7 + n) * 1.4;
+      if (t > pops) {
+        const spread = r + 1 + (t - pops) * 40;
+        for (let k = 0; k < 6; k++) {
+          dot(canvas, x + Math.cos(TAU * k / 6) * spread, y + Math.sin(TAU * k / 6) * spread, C15.energy);
+        }
+        continue;
+      }
+      const ring = clip(canvas.mask().addDisc(x, y, r));
+      const inside = canvas.mask().addDisc(x, y, r - 1);
+      canvas.fill(ring.minus(inside), C15.energy);
+      dot(canvas, x - f * Math.max(0, r - 2), y - Math.max(0, r - 2), C15.energy);
+    }
+    return;
+  }
+  const root = [ex - f * 2 * size, ey + 3 * size];
+  const crack = 0.55;
+  for (const [n, lag, spread] of [
+    [0, 0, 0],
+    [1, 0.06, 0.45]
+  ]) {
+    const u = clamp(t - lag, 0, 1);
+    const grow = clamp(u / 0.2, 0, 1) * (u > 0.78 ? clamp((1 - u) / 0.22, 0, 1) : 1);
+    if (grow <= 0) continue;
+    const length = (24 + 6 * size) * grow * (n === 1 ? 0.8 : 1);
+    const lash = smoothstep(clamp((u - 0.3) / (crack - 0.3), 0, 1));
+    const angle = -1.9 + 2.1 * lash + spread * lash;
+    const tip = [root[0] + f * Math.cos(angle) * length, root[1] + Math.sin(angle) * length];
+    const bend = angle - 0.9 * (1 - lash) - 0.6;
+    const control = [root[0] + f * Math.cos(bend) * length * 0.6, root[1] + Math.sin(bend) * length * 0.6];
+    const points = [];
+    for (let k = 0; k <= 12; k++) {
+      const s = k / 12;
+      points.push([
+        (1 - s) * (1 - s) * root[0] + 2 * (1 - s) * s * control[0] + s * s * tip[0],
+        (1 - s) * (1 - s) * root[1] + 2 * (1 - s) * s * control[1] + s * s * tip[1]
+      ]);
+    }
+    const vine = canvas.mask().addLine(points);
+    canvas.sticker(clip(vine.add(vine.moved(0, 1))), C15.energy, C15.line);
+    if (n === 0 && u >= crack && u < crack + 0.16) {
+      const since = (u - crack) / 0.16;
+      const burst = canvas.mask();
+      for (let k = 0; k < 8; k++) {
+        const turn = TAU * k / 8;
+        const inner = 2 + since * 3;
+        burst.addLine([
+          [tip[0] + Math.cos(turn) * inner, tip[1] + Math.sin(turn) * inner],
+          [tip[0] + Math.cos(turn) * (inner + 2), tip[1] + Math.sin(turn) * (inner + 2)]
+        ]);
+      }
+      canvas.fill(clip(burst), C15.energy);
+    }
+  }
+}
 function stampSprite(canvas, sprite, pose, pixels) {
   const left = round(pose.x - sprite.width / 2);
   for (let y = 0; y < sprite.height; y++) {
@@ -2082,7 +2204,7 @@ function defineKanto(spec) {
   const hasFlame = spec.effect === "fire";
   const prepare14 = perTraits((traits) => {
     const sprite = sprites[traits.stage];
-    const poses = buildPoses3(sprite, traits.mood);
+    const poses = buildPoses3(sprite, traits.mood, spec.effect !== "electric");
     return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
   });
   function draw15(index, traits) {
@@ -2096,6 +2218,7 @@ function defineKanto(spec) {
     drawAmbient(canvas, spec.effect, sprite, pose, index, C15);
     drawMove(canvas, spec.effect, sprite, pose, C15);
     for (const ball of balls) drawBall(canvas, ball, index, C15);
+    drawRestMove(canvas, spec.effect, sprite, pose, index, C15);
     canvas.strengthenEdges([[C15.line, C15.rim]]);
     return canvas.pixels;
   }
@@ -2134,7 +2257,7 @@ function showsNext(index) {
   return Math.floor(2 + 26 * t * t) % 2 === 1;
 }
 function defineEvolution(spec, sprites, from, to, C15) {
-  const pose = (sprite) => ({ x: WIDTH4 / 2, top: GROUND - sprite.height + 1, facing: 1, blink: false, move: -1 });
+  const pose = (sprite) => ({ x: WIDTH4 / 2, top: GROUND - sprite.height + 1, facing: 1, blink: false, move: -1, rest: -1 });
   return defineCritter({
     id: `${spec.id}-evolution`,
     name: `${spec.stages[from].name} evolving into ${spec.stages[to].name}`,
