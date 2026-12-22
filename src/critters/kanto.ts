@@ -1,4 +1,4 @@
-// The Kanto critters share one engine: each is a line of hand-drawn forms, and the
+// The starters, most of them from Kanto, share one engine: each is a line of hand-drawn forms, and the
 // stage picks which form it has evolved into. They walk back and forth, blink, and
 // once a loop stop to use a move that suits their type.
 import { Canvas } from "../engine/canvas.ts";
@@ -29,8 +29,8 @@ export interface Layer {
   art: string;
 }
 
-export interface FormSpec {
-  name: string;
+/** One drawing of a form. */
+export interface PoseSpec {
   /** Drawn in order, each with its own outline, facing right. */
   layers: readonly Layer[];
   /** Where its move comes from, in the same coordinates as the layers: a mouth, cheek, bulb or cannon. */
@@ -41,12 +41,20 @@ export interface FormSpec {
   flame?: Point;
 }
 
+export interface FormSpec extends PoseSpec {
+  name: string;
+  /** How it looks in the air, for a line that hops. */
+  leap?: PoseSpec;
+}
+
 export interface KantoSpec<Name extends string> {
   id: string;
   name: string;
   blurb: string;
   alt: string;
   effect: Effect;
+  /** How it gets about. It walks unless this says it hops. */
+  gait?: "hop";
   /** The form at each stage, 0 to 3. */
   stages: readonly [FormSpec, FormSpec, FormSpec, FormSpec];
   /** Every colour in palette order, starting with `SHARED_COLOURS`. */
@@ -72,7 +80,7 @@ function rowsOf(art: string): string[] {
 }
 
 /** Draw a form once, outlined and with its blink, in both directions. */
-function buildSprite(form: FormSpec, keyIndex: Readonly<Record<string, number>>, line: number): Sprite {
+function buildSprite(form: PoseSpec, keyIndex: Readonly<Record<string, number>>, line: number): Sprite {
   let width = 0;
   let height = 0;
   for (const layer of form.layers) {
@@ -91,7 +99,7 @@ function buildSprite(form: FormSpec, keyIndex: Readonly<Record<string, number>>,
       [...row].forEach((ch, x) => {
         if (ch === ".") return;
         const colour = keyIndex[ch];
-        if (colour === undefined) throw new Error(`${form.name} uses unknown colour "${ch}"`);
+        if (colour === undefined) throw new Error(`art uses unknown colour "${ch}"`);
         const at = (layer.y + y + 1) * width + layer.x + x + 1;
         canvas.pixels[at] = colour;
         if (ch === "E" || ch === "W") eyes.push(at);
@@ -138,6 +146,8 @@ interface Pose {
   move: number;
   /** How far through the move it uses while it rests, or -1. */
   rest: number;
+  /** Whether it's off the ground, for a line that hops. */
+  air?: boolean;
 }
 
 // Where each part of a lap starts, as a fraction of it: walk right, stop and use a
@@ -207,6 +217,67 @@ function buildPoses(sprite: Sprite, mood: Mood, restMove: boolean): Pose[] {
       blink: blinks.has(i),
       move,
       rest,
+    };
+  });
+}
+
+// A hopping line covers each side of its lap in a few hops, crouching between them. In
+// place of a stop for its move, it turns round, leaps, and throws at the top.
+const HOPS = 3;
+const CROUCH = 0.3; // the part of each hop spent on the ground
+const LEAP_FROM = 0.32;
+const LEAP_TO = 0.5;
+const LEAP_AIR = 0.62; // it lands this far through, and the throw flies on
+const THROW_AT = 0.24;
+
+function buildHops(sprite: Sprite, mood: Mood): Pose[] {
+  const laps = LAPS[mood];
+  const reach = mood === "resting" ? 0 : Math.min(46, (WIDTH - sprite.width) / 2 - 10);
+  const hopHeight = 10 + sprite.height * 0.35;
+  const leapHeight = mood === "resting" ? 14 : 30 + sprite.height * 0.5;
+  const blinks = blinkFrames(mood, [24, 92, 158], FRAMES);
+  const arc = (t: number) => 4 * t * (1 - t);
+  /** How far along its hops it is, from 0 to 1, and how high. It only moves forward in the air. */
+  const hop = (t: number): [number, number] => {
+    const n = Math.min(HOPS - 1, Math.floor(t * HOPS));
+    const air = clamp((t * HOPS - n - CROUCH) / (1 - CROUCH), 0, 1);
+    return [(n + air) / HOPS, mood === "resting" ? 0 : hopHeight * arc(air)];
+  };
+  return Array.from({ length: FRAMES }, (_, i): Pose => {
+    const u = ((i * laps) / FRAMES + START) % 1;
+    let along = -1;
+    let facing: 1 | -1 = 1;
+    let height = 0;
+    let move = -1;
+    let rest = -1;
+    if (u < STOP) {
+      const [far, high] = hop(u / STOP);
+      along = -1 + 2 * far;
+      height = high;
+    } else if (u < WALK_LEFT) {
+      along = 1;
+      facing = -1;
+      if (u >= LEAP_FROM) {
+        move = (u - LEAP_FROM) / (LEAP_TO - LEAP_FROM);
+        if (move < LEAP_AIR) height = leapHeight * arc(move / LEAP_AIR);
+      }
+    } else if (u < REST) {
+      const [far, high] = hop((u - WALK_LEFT) / (REST - WALK_LEFT));
+      along = 1 - 2 * far;
+      facing = -1;
+      height = high;
+    } else if (u >= REST_MOVE_FROM && u < REST_MOVE_TO) {
+      rest = (u - REST_MOVE_FROM) / (REST_MOVE_TO - REST_MOVE_FROM);
+    }
+    if (mood === "resting") facing = 1;
+    return {
+      x: WIDTH / 2 + along * reach,
+      top: GROUND - sprite.height + 1 - round(height),
+      facing,
+      blink: blinks.has(i),
+      move,
+      rest,
+      air: height > 2,
     };
   });
 }
@@ -315,6 +386,83 @@ function drawMove(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose, C:
       dot(canvas, x, y + 1, C.energy);
     }
   }
+}
+
+/** What a hopping water line throws at the top of its leap, and where from. */
+interface Throw {
+  /** The frames it's in the air, from the first. */
+  from: number;
+  length: number;
+  start: Point;
+  facing: 1 | -1;
+}
+
+function buildThrows(sprites: { ground: Sprite; leap: Sprite }, poses: readonly Pose[]): Throw[] {
+  const throws: Throw[] = [];
+  poses.forEach((pose, i) => {
+    const before = poses[(i - 1 + FRAMES) % FRAMES];
+    if (pose.move < THROW_AT || (before.move >= THROW_AT && before.move <= pose.move)) return;
+    let length = 0;
+    while (poses[(i + length) % FRAMES].move >= THROW_AT) length++;
+    const start = place(pose.air ? sprites.leap : sprites.ground, pose, (pose.air ? sprites.leap : sprites.ground).emitter);
+    throws.push({ from: i, length, start, facing: pose.facing });
+  });
+  return throws;
+}
+
+/** Water Shuriken for the last form: a spinning four-pointed star. Water Pulse for the others: a growing ring. */
+function drawThrow(canvas: Canvas, thrown: Throw, index: number, star: boolean, C: Colours): void {
+  const age = (index - thrown.from + FRAMES) % FRAMES;
+  if (age >= thrown.length) return;
+  const t = age / thrown.length;
+  const f = thrown.facing;
+  // It flies down to the ground and splashes there.
+  const land: Point = [thrown.start[0] + f * 84, GROUND - 6];
+  const flight = clamp(t / 0.8, 0, 1);
+  const x = thrown.start[0] + (land[0] - thrown.start[0]) * flight;
+  const y = thrown.start[1] + (land[1] - thrown.start[1]) * flight ** 1.5;
+  if (t >= 0.8) {
+    const since = (t - 0.8) / 0.2;
+    for (let n = 0; n < 9; n++) {
+      const turn = Math.PI + (Math.PI * n) / 8;
+      const far = 4 + since * 11;
+      const dx = land[0] + Math.cos(turn) * far;
+      const dy = GROUND - 1 + Math.sin(turn) * far * 0.9;
+      dot(canvas, dx, dy, C.energy);
+      dot(canvas, dx, dy + 1, C.energy);
+    }
+    return;
+  }
+  // Drops trail behind it.
+  for (const back of [0.1, 0.17, 0.24]) {
+    if (flight < back) continue;
+    const at = flight - back;
+    dot(canvas, thrown.start[0] + (land[0] - thrown.start[0]) * at, thrown.start[1] + (land[1] - thrown.start[1]) * at ** 1.5, C.energy);
+  }
+  if (star) {
+    const r = Math.min(9, 4 + age);
+    const spin = age * 0.42 * f;
+    const blade = (size: number): Mask => {
+      const mask = canvas.mask();
+      const corners: Point[] = [];
+      for (let n = 0; n < 8; n++) {
+        const reach = n % 2 === 0 ? size : size * 0.34;
+        const turn = spin + (TAU * n) / 8;
+        corners.push([x + Math.cos(turn) * reach, y + Math.sin(turn) * reach]);
+      }
+      return mask.addPolygon(corners);
+    };
+    const drawn = clip(blade(r).grown());
+    canvas.fill(drawn, C.energy);
+    // The bright core only where the star surrounds it, so the edge always shows on both pages.
+    const edge = drawn.grown().minus(drawn);
+    canvas.fill(blade(r * 0.62).and(drawn).minus(edge.grown()), C.flash);
+    return;
+  }
+  const r = 2.5 + flight * 4.5;
+  const ring = canvas.mask().addDisc(x, y, r);
+  canvas.fill(clip(ring.minus(canvas.mask().addDisc(x, y, r - 1.6))), C.energy);
+  canvas.fill(clip(canvas.mask().addDisc(x, y, Math.max(0.5, r - 4))), C.energy);
 }
 
 function drawMarks(canvas: Canvas, sprite: Sprite, pose: Pose, marks: number, C: Colours): void {
@@ -590,24 +738,31 @@ export function defineKanto<Name extends string>(spec: KantoSpec<Name>): KantoCr
   const keyIndex: Record<string, number> = { o: C.line, E: C.eye, W: C.white };
   for (const [ch, name] of Object.entries(spec.key)) keyIndex[ch] = C[name as string];
   const sprites = spec.stages.map((form) => buildSprite(form, keyIndex, C.line));
+  const leaps = spec.stages.map((form, i) => (form.leap ? buildSprite(form.leap, keyIndex, C.line) : sprites[i]));
+  const hops = spec.gait === "hop";
   const hasFlame = spec.effect === "fire";
 
   const prepare = perTraits((traits: Traits) => {
     const sprite = sprites[traits.stage];
-    const poses = buildPoses(sprite, traits.mood, spec.effect !== "electric");
-    return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
+    const poses = hops ? buildHops(sprite, traits.mood) : buildPoses(sprite, traits.mood, spec.effect !== "electric");
+    return {
+      poses,
+      balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [],
+      throws: hops ? buildThrows({ ground: sprite, leap: leaps[traits.stage] }, poses) : [],
+    };
   });
 
   function draw(index: number, traits: Traits): Uint8Array {
-    const sprite = sprites[traits.stage];
-    const { poses, balls } = prepare(traits);
+    const { poses, balls, throws } = prepare(traits);
     const pose = poses[index];
+    const sprite = (pose.air ? leaps : sprites)[traits.stage];
     const canvas = new Canvas(WIDTH, HEIGHT);
     stampSprite(canvas, sprite, pose, sprite.pixels[pose.facing === 1 ? 0 : 1][pose.blink ? 1 : 0]);
     drawMarks(canvas, sprite, pose, traits.marks, C);
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C);
-    drawMove(canvas, spec.effect, sprite, pose, C);
+    if (hops) for (const thrown of throws) drawThrow(canvas, thrown, index, traits.stage === 3, C);
+    else drawMove(canvas, spec.effect, sprite, pose, C);
     for (const ball of balls) drawBall(canvas, ball, index, C);
     drawRestMove(canvas, spec.effect, sprite, pose, index, C);
     canvas.strengthenEdges([[C.line, C.rim]]);

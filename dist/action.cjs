@@ -1790,7 +1790,7 @@ function buildSprite(form, keyIndex, line) {
       (row, y) => [...row].forEach((ch, x) => {
         if (ch === ".") return;
         const colour = keyIndex[ch];
-        if (colour === void 0) throw new Error(`${form.name} uses unknown colour "${ch}"`);
+        if (colour === void 0) throw new Error(`art uses unknown colour "${ch}"`);
         const at = (layer.y + y + 1) * width + layer.x + x + 1;
         canvas.pixels[at] = colour;
         if (ch === "E" || ch === "W") eyes.push(at);
@@ -1882,6 +1882,62 @@ function buildPoses3(sprite, mood, restMove) {
       blink: blinks.has(i),
       move,
       rest
+    };
+  });
+}
+var HOPS = 3;
+var CROUCH = 0.3;
+var LEAP_FROM = 0.32;
+var LEAP_TO = 0.5;
+var LEAP_AIR = 0.62;
+var THROW_AT = 0.24;
+function buildHops(sprite, mood) {
+  const laps = LAPS[mood];
+  const reach = mood === "resting" ? 0 : Math.min(46, (WIDTH4 - sprite.width) / 2 - 10);
+  const hopHeight = 10 + sprite.height * 0.35;
+  const leapHeight = mood === "resting" ? 14 : 30 + sprite.height * 0.5;
+  const blinks = blinkFrames(mood, [24, 92, 158], FRAMES4);
+  const arc = (t) => 4 * t * (1 - t);
+  const hop = (t) => {
+    const n = Math.min(HOPS - 1, Math.floor(t * HOPS));
+    const air = clamp((t * HOPS - n - CROUCH) / (1 - CROUCH), 0, 1);
+    return [(n + air) / HOPS, mood === "resting" ? 0 : hopHeight * arc(air)];
+  };
+  return Array.from({ length: FRAMES4 }, (_, i) => {
+    const u = (i * laps / FRAMES4 + START) % 1;
+    let along = -1;
+    let facing = 1;
+    let height = 0;
+    let move = -1;
+    let rest = -1;
+    if (u < STOP) {
+      const [far, high] = hop(u / STOP);
+      along = -1 + 2 * far;
+      height = high;
+    } else if (u < WALK_LEFT) {
+      along = 1;
+      facing = -1;
+      if (u >= LEAP_FROM) {
+        move = (u - LEAP_FROM) / (LEAP_TO - LEAP_FROM);
+        if (move < LEAP_AIR) height = leapHeight * arc(move / LEAP_AIR);
+      }
+    } else if (u < REST) {
+      const [far, high] = hop((u - WALK_LEFT) / (REST - WALK_LEFT));
+      along = 1 - 2 * far;
+      facing = -1;
+      height = high;
+    } else if (u >= REST_MOVE_FROM && u < REST_MOVE_TO) {
+      rest = (u - REST_MOVE_FROM) / (REST_MOVE_TO - REST_MOVE_FROM);
+    }
+    if (mood === "resting") facing = 1;
+    return {
+      x: WIDTH4 / 2 + along * reach,
+      top: GROUND - sprite.height + 1 - round(height),
+      facing,
+      blink: blinks.has(i),
+      move,
+      rest,
+      air: height > 2
     };
   });
 }
@@ -1977,6 +2033,68 @@ function drawMove(canvas, effect, sprite, pose, C15) {
       dot(canvas, x, y + 1, C15.energy);
     }
   }
+}
+function buildThrows(sprites, poses) {
+  const throws = [];
+  poses.forEach((pose, i) => {
+    const before = poses[(i - 1 + FRAMES4) % FRAMES4];
+    if (pose.move < THROW_AT || before.move >= THROW_AT && before.move <= pose.move) return;
+    let length = 0;
+    while (poses[(i + length) % FRAMES4].move >= THROW_AT) length++;
+    const start = place(pose.air ? sprites.leap : sprites.ground, pose, (pose.air ? sprites.leap : sprites.ground).emitter);
+    throws.push({ from: i, length, start, facing: pose.facing });
+  });
+  return throws;
+}
+function drawThrow(canvas, thrown, index, star, C15) {
+  const age = (index - thrown.from + FRAMES4) % FRAMES4;
+  if (age >= thrown.length) return;
+  const t = age / thrown.length;
+  const f = thrown.facing;
+  const land = [thrown.start[0] + f * 84, GROUND - 6];
+  const flight = clamp(t / 0.8, 0, 1);
+  const x = thrown.start[0] + (land[0] - thrown.start[0]) * flight;
+  const y = thrown.start[1] + (land[1] - thrown.start[1]) * flight ** 1.5;
+  if (t >= 0.8) {
+    const since = (t - 0.8) / 0.2;
+    for (let n = 0; n < 9; n++) {
+      const turn = Math.PI + Math.PI * n / 8;
+      const far = 4 + since * 11;
+      const dx = land[0] + Math.cos(turn) * far;
+      const dy = GROUND - 1 + Math.sin(turn) * far * 0.9;
+      dot(canvas, dx, dy, C15.energy);
+      dot(canvas, dx, dy + 1, C15.energy);
+    }
+    return;
+  }
+  for (const back of [0.1, 0.17, 0.24]) {
+    if (flight < back) continue;
+    const at = flight - back;
+    dot(canvas, thrown.start[0] + (land[0] - thrown.start[0]) * at, thrown.start[1] + (land[1] - thrown.start[1]) * at ** 1.5, C15.energy);
+  }
+  if (star) {
+    const r2 = Math.min(9, 4 + age);
+    const spin = age * 0.42 * f;
+    const blade = (size) => {
+      const mask = canvas.mask();
+      const corners = [];
+      for (let n = 0; n < 8; n++) {
+        const reach = n % 2 === 0 ? size : size * 0.34;
+        const turn = spin + TAU * n / 8;
+        corners.push([x + Math.cos(turn) * reach, y + Math.sin(turn) * reach]);
+      }
+      return mask.addPolygon(corners);
+    };
+    const drawn = clip(blade(r2).grown());
+    canvas.fill(drawn, C15.energy);
+    const edge = drawn.grown().minus(drawn);
+    canvas.fill(blade(r2 * 0.62).and(drawn).minus(edge.grown()), C15.flash);
+    return;
+  }
+  const r = 2.5 + flight * 4.5;
+  const ring = canvas.mask().addDisc(x, y, r);
+  canvas.fill(clip(ring.minus(canvas.mask().addDisc(x, y, r - 1.6))), C15.energy);
+  canvas.fill(clip(canvas.mask().addDisc(x, y, Math.max(0.5, r - 4))), C15.energy);
 }
 function drawMarks2(canvas, sprite, pose, marks, C15) {
   for (let n = 0; n < marks; n++) {
@@ -2201,22 +2319,29 @@ function defineKanto(spec) {
   const keyIndex = { o: C15.line, E: C15.eye, W: C15.white };
   for (const [ch, name] of Object.entries(spec.key)) keyIndex[ch] = C15[name];
   const sprites = spec.stages.map((form) => buildSprite(form, keyIndex, C15.line));
+  const leaps = spec.stages.map((form, i) => form.leap ? buildSprite(form.leap, keyIndex, C15.line) : sprites[i]);
+  const hops = spec.gait === "hop";
   const hasFlame = spec.effect === "fire";
   const prepare14 = perTraits((traits) => {
     const sprite = sprites[traits.stage];
-    const poses = buildPoses3(sprite, traits.mood, spec.effect !== "electric");
-    return { poses, balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [] };
+    const poses = hops ? buildHops(sprite, traits.mood) : buildPoses3(sprite, traits.mood, spec.effect !== "electric");
+    return {
+      poses,
+      balls: spec.effect === "electric" ? buildBalls(sprite, poses, traits.mood) : [],
+      throws: hops ? buildThrows({ ground: sprite, leap: leaps[traits.stage] }, poses) : []
+    };
   });
   function draw15(index, traits) {
-    const sprite = sprites[traits.stage];
-    const { poses, balls } = prepare14(traits);
+    const { poses, balls, throws } = prepare14(traits);
     const pose = poses[index];
+    const sprite = (pose.air ? leaps : sprites)[traits.stage];
     const canvas = new Canvas(WIDTH4, HEIGHT4);
     stampSprite(canvas, sprite, pose, sprite.pixels[pose.facing === 1 ? 0 : 1][pose.blink ? 1 : 0]);
     drawMarks2(canvas, sprite, pose, traits.marks, C15);
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C15);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C15);
-    drawMove(canvas, spec.effect, sprite, pose, C15);
+    if (hops) for (const thrown of throws) drawThrow(canvas, thrown, index, traits.stage === 3, C15);
+    else drawMove(canvas, spec.effect, sprite, pose, C15);
     for (const ball of balls) drawBall(canvas, ball, index, C15);
     drawRestMove(canvas, spec.effect, sprite, pose, index, C15);
     canvas.strengthenEdges([[C15.line, C15.rim]]);
@@ -4118,6 +4243,252 @@ var fox = defineCritter({
   draw: draw6
 });
 
+// src/critters/froakie.ts
+var FROAKIE_HEAD = `
+...yyy.....yyy...
+..yyyyy...yyyyy..
+..yyWEy...yyWEy..
+.byyEEybbbyyEEyb.
+bbbyyybbbbbyyybbb
+bbbbbbbbbbbbbbbbb
+bbbbbbbbbbbbbbbbb
+.bbooooooooooobb.
+..bbbbbbbbbbbbb..`;
+var FROAKIE_FOAM = `
+..ff..fff..fff..ff.
+.ffffffffffffffffff
+ffFfffFffffFfffFfff
+.fff.ffff.ffff.fff.`;
+var FROAKIE = {
+  name: "Froakie",
+  emitter: [20, 7],
+  marks: [8, 14],
+  layers: [
+    {
+      x: 1,
+      y: 11,
+      art: `
+...bbbbbbbbbb.....
+..bbbbbbbbbbbb....
+.bbbbbbbwwwwbb....
+bbbbbbbwwwwwbb....
+bbBBbbbwwwwwbbb...
+bbbbBbbwwwwwb.bb..
+.bbbBbb.www...bb..
+wwwwww.......wwww.`
+    },
+    { x: 1, y: 8, art: FROAKIE_FOAM },
+    { x: 3, y: 0, art: FROAKIE_HEAD }
+  ],
+  leap: {
+    emitter: [23, 7],
+    marks: [10, 14],
+    layers: [
+      {
+        x: 0,
+        y: 10,
+        art: `
+........bbbbbbbb....ww
+.......bbbbbbbbbb.bbww
+......bbbbbbwwwwbbbb..
+.....bbbbbbwwwwwbb....
+...bbbbbbbbwwwww......
+..bbBbbb..............
+.bbb..................
+wwb...................
+ww....................`
+      },
+      { x: 4, y: 8, art: FROAKIE_FOAM },
+      { x: 6, y: 0, art: FROAKIE_HEAD }
+    ]
+  }
+};
+var FROGADIER_HEAD = `
+.....ff...........
+...ffffff..yyy....
+..ffFfffffyyyyy...
+.ffffbbbbbyyWEy...
+.bbbbbbbbbyyEEybb.
+bbbbbbbbbbbyyybbbb
+bbbbbbbbbbbbbbbbbb
+bbbbbbbooooooooob.
+.bbbbbbbbbbbbbbb..
+..bbbbbbbbbbbb....`;
+var FROGADIER_FOAM = `
+...fff..ffff.fff.
+.fffffffffffffff.
+fffFfffFfffFfffff
+ffffffffffffffff.
+.ff..fff..fff....`;
+var FROGADIER = {
+  name: "Frogadier",
+  emitter: [23, 7],
+  marks: [11, 17],
+  layers: [
+    {
+      x: 1,
+      y: 13,
+      art: `
+.....bbbbbbbbb......
+....bbbbbbbbbbbb....
+....bbbbbwwwwbbbb...
+....bbbbwwwwwb.bbb..
+...bbbbbwwwwwb..bb..
+.bbbbbbbbwwwwb..bb..
+bbbbbbbbbbwwbbb.ww..
+bbbBBbbb.bbbbbbb....
+.bbbbBbb..bbBbbb....
+..bbbbb....bbbb.....
+..bbb.......bbb.....
+.wwwww......wwwww...`
+    },
+    { x: 3, y: 10, art: FROGADIER_FOAM },
+    { x: 4, y: 0, art: FROGADIER_HEAD }
+  ],
+  leap: {
+    emitter: [29, 7],
+    marks: [15, 16],
+    layers: [
+      {
+        x: 0,
+        y: 12,
+        art: `
+..........bbbbbbbbb....ww
+.........bbbbbbbbbbb.bbww
+........bbbbbbwwwwbbbbb..
+.......bbbbbbwwwwwbbb....
+.....bbbbbbbwwwwwb.......
+...bbbbbbbbbbwwww........
+..bbbbBbb..bbbb..........
+.bbbb.......bbbb.........
+bbb..........bb..........
+wwb.........ww...........
+ww.......................`
+      },
+      { x: 7, y: 10, art: FROGADIER_FOAM },
+      { x: 9, y: 0, art: FROGADIER_HEAD }
+    ]
+  }
+};
+var GRENINJA_HEAD = `
+nn................
+nnnn......nn......
+.nnnnn...nnnn.....
+..nnnnnnnnnnnn....
+...nnnnnnnnnnnnn..
+..nnnnnnnnnnnnnnn.
+.nnnnnnnnnrrWEnnnn
+.nnnnnnnnnnrrEnccc
+.nnnncccccccccccc.
+..ncccccccccccc...`;
+var GRENINJA_SCARF = `
+..tttttttttttt..
+tttttttttttttttt
+tttTTTttttTTTttt
+.tttttttttttttt.`;
+var GRENINJA = {
+  name: "Greninja",
+  emitter: [28, 13],
+  marks: [18, 20],
+  layers: [
+    {
+      x: 0,
+      y: 11,
+      art: `
+........ttt
+.....tttttt
+..ttttttt..
+tttttT.....
+ttt........`
+    },
+    {
+      x: 4,
+      y: 14,
+      art: `
+.......nnnnnnnnn.........
+......nnnnnnnnnnnnn......
+.....nnnnncccccnnnnnn....
+....nnnnncccccccn.nnnn...
+....nnnnncccccccn..nnn...
+...nnnnnnncccccnn..nnn...
+.nnnnnnnnnncccnnnn.nnn...
+nnnnnnnnnnnnnnnnnnn.cc...
+nnnssnnnnn.nnnnssnnncc...
+nnsssssnn...nnssssnnn....
+.nnssnnnn...nnnssnnnn....
+..nnnnnn.....nnnnnnn.....
+...nnnn........nnnn......
+..nnnn..........nnn......
+.ccccccc.......ccccccc...`
+    },
+    { x: 9, y: 11, art: GRENINJA_SCARF },
+    { x: 9, y: 1, art: GRENINJA_HEAD }
+  ],
+  leap: {
+    emitter: [36, 12],
+    marks: [22, 18],
+    layers: [
+      {
+        x: 0,
+        y: 4,
+        art: `
+tt............
+tttt..........
+.ttttttt......
+...Tttttttt...
+......ttttttt.
+.........ttttt`
+      },
+      {
+        x: 1,
+        y: 13,
+        art: `
+..............nnnnnnnnn......cc.
+.............nnnnnnnnnnnnnnnncc.
+............nnnncccccnnnnnnnn...
+..........nnnnncccccc...........
+.......nnnnnnncccccnn...........
+....nnnnnnnnnnnccnnnnn..........
+...nnnssnnnnn..nnnssnnn.........
+..nnnssssnn.....nnsssnn.........
+.nnnnssnnn.......nnnnn..........
+.nnnnn..........nnnn............
+nnnn...........nnn..............
+ccn...........cccc..............
+cc..............................`
+      },
+      { x: 13, y: 10, art: GRENINJA_SCARF },
+      { x: 14, y: 0, art: GRENINJA_HEAD }
+    ]
+  }
+};
+var COLOUR_NAMES9 = [...SHARED_COLOURS, "skin", "skinLo", "pale", "foam", "foamLo", "iris", "navy", "cream", "scarf", "scarfLo", "crest", "red"];
+var fixed3 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var froakie = defineKanto({
+  id: "froakie",
+  name: "Froakie",
+  blurb: "Froakie, then Frogadier, then Greninja. Hops everywhere, and once a loop leaps to throw a Water Shuriken.",
+  alt: "Animated pixel art of Greninja hopping back and forth, leaping into the air and throwing a Water Shuriken",
+  effect: "water",
+  gait: "hop",
+  stages: [FROAKIE, FROAKIE, FROGADIER, GRENINJA],
+  colourNames: COLOUR_NAMES9,
+  key: { b: "skin", B: "skinLo", w: "pale", f: "foam", F: "foamLo", y: "iris", n: "navy", c: "cream", t: "scarf", T: "scarfLo", s: "crest", r: "red" },
+  poster: 42,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed3, energy: "#3a8fd8", mark: "#e8602a", skin: "#68b0e0", skinLo: "#4080b8", pale: "#e8f4fa", foam: "#f4f8ff", foamLo: "#b8c8e0", iris: "#f8d840", navy: "#3a62a0", cream: "#f8ecb0", scarf: "#e888a0", scarfLo: "#b85c78", crest: "#88c8e8", red: "#e04850" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed3, energy: "#3a8fd8", mark: "#d86a9a", skin: "#70c8d0", skinLo: "#4898a8", pale: "#f0f8f0", foam: "#fff4e8", foamLo: "#d8c0b0", iris: "#f8a048", navy: "#383844", cream: "#f0f0f0", scarf: "#d84048", scarfLo: "#982838", crest: "#8890a0", red: "#f06050" }
+    }
+  ]
+});
+
 // src/critters/frog.ts
 var WIDTH8 = 180;
 var HEIGHT8 = 120;
@@ -4140,8 +4511,8 @@ var HOPS_FROM = 148;
 var ARRIVE = 100;
 var SPAN = FRAMES8 - HOPS_FROM + ARRIVE;
 var FLIGHT = 10;
-var CROUCH = 4;
-var HOPS = { resting: 0, steady: 4, lively: 8 };
+var CROUCH2 = 4;
+var HOPS2 = { resting: 0, steady: 4, lively: 8 };
 var FLY_ENTER = 84;
 var FLY_HOVER = 100;
 var MOUTH_OPEN = 116;
@@ -4172,7 +4543,7 @@ var MARKS3 = [
     [2.2, 21]
   ]
 ];
-var COLOUR_NAMES9 = [
+var COLOUR_NAMES10 = [
   "rim",
   "line",
   "body",
@@ -4191,7 +4562,7 @@ var COLOUR_NAMES9 = [
   "padLo",
   "water"
 ];
-var C7 = colourIndexes(COLOUR_NAMES9);
+var C7 = colourIndexes(COLOUR_NAMES10);
 var smoothstep2 = (t) => t * t * (3 - 2 * t);
 var squash = (since) => since < 4 ? -(1 - since / 4) : 0;
 function stanceAt(index, hops) {
@@ -4206,8 +4577,8 @@ function stanceAt(index, hops) {
   const from = j % PADS.length;
   const to = (j + 1) % PADS.length;
   if (w < leave) {
-    const crouch = w - (leave - CROUCH) + 1;
-    return { from, to, t: -1, stretch: crouch > 0 ? -crouch / CROUCH : j > 0 ? squash(w) : 0, heading: crouch > 0 };
+    const crouch = w - (leave - CROUCH2) + 1;
+    return { from, to, t: -1, stretch: crouch > 0 ? -crouch / CROUCH2 : j > 0 ? squash(w) : 0, heading: crouch > 0 };
   }
   const t = (w - leave) / FLIGHT;
   return { from, to, t, stretch: clamp(2 * Math.sin(Math.PI * t) - 0.6, -0.6, 1), heading: true };
@@ -4215,7 +4586,7 @@ function stanceAt(index, hops) {
 function buildPoses7(traits) {
   const k = STAGE_SCALE[traits.stage];
   const { mood } = traits;
-  const hops = HOPS[mood];
+  const hops = HOPS2[mood];
   const drift = roam(DRIFT, mood, FRAMES8);
   const bobs = cyclesFor(mood, BOBS);
   const breaths = cyclesFor(mood, BREATHS2);
@@ -4529,7 +4900,7 @@ var frog = defineCritter({
   frames: FRAMES8,
   delayMs: 60,
   poster: 108,
-  colourNames: COLOUR_NAMES9,
+  colourNames: COLOUR_NAMES10,
   bodyColour: "body",
   accentColours: ["spot"],
   fixedColours: ["eye", "white", "blush", "mouth", "tongue", "bug", "pad", "padLo", "water"],
@@ -4648,8 +5019,8 @@ var MARKS4 = [
   ]
 ];
 var EYE_GAP2 = [4, 5, 5, 6];
-var COLOUR_NAMES10 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
-var C8 = colourIndexes(COLOUR_NAMES10);
+var COLOUR_NAMES11 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
+var C8 = colourIndexes(COLOUR_NAMES11);
 function buildPoses8({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS5, mood, FRAMES9);
@@ -4818,7 +5189,7 @@ var ghost = defineCritter({
   frames: FRAMES9,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES10,
+  colourNames: COLOUR_NAMES11,
   bodyColour: "body",
   accentColours: ["sparkle"],
   fixedColours: ["eye", "white", "blush"],
@@ -4899,7 +5270,7 @@ var WAYPOINTS6 = [
   [52, 58]
 ];
 var STRIPES = [12, -12, 9];
-var COLOUR_NAMES11 = [
+var COLOUR_NAMES12 = [
   "rim",
   "line",
   "bell",
@@ -4916,7 +5287,7 @@ var COLOUR_NAMES11 = [
   "blush",
   "mote"
 ];
-var C9 = colourIndexes(COLOUR_NAMES11);
+var C9 = colourIndexes(COLOUR_NAMES12);
 function buildPoses9({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS6, mood, FRAMES10);
@@ -5117,7 +5488,7 @@ var jellyfish = defineCritter({
   frames: FRAMES10,
   delayMs: 60,
   poster: 24,
-  colourNames: COLOUR_NAMES11,
+  colourNames: COLOUR_NAMES12,
   bodyColour: "bell",
   accentColours: ["spot", "arm", "armLo", "tentacle", "tentacleLo", "mote"],
   fixedColours: ["eye", "white", "blush"],
@@ -5195,7 +5566,7 @@ var WIDTH11 = 180;
 var HEIGHT11 = 120;
 var FRAMES11 = 200;
 var MARGIN11 = 2;
-var HOPS2 = 8;
+var HOPS3 = 8;
 var BREATHS3 = 7;
 var SWAYS2 = 5;
 var LOCAL8 = 90;
@@ -5213,7 +5584,7 @@ var ANCHOR = [92, 66];
 var HOLD_FROM = 94;
 var HOLD_TO = 134;
 var HOLD_EASE = 18;
-var CROUCH2 = 98;
+var CROUCH3 = 98;
 var LAUNCH = 108;
 var PEAK = 114;
 var LAND = 122;
@@ -5251,7 +5622,7 @@ var MARKS5 = [
   ]
 ];
 var EYE_GAP3 = [1, 2, 2, 3];
-var COLOUR_NAMES12 = [
+var COLOUR_NAMES13 = [
   "rim",
   "line",
   "cap",
@@ -5268,15 +5639,15 @@ var COLOUR_NAMES12 = [
   "mouth",
   "spore"
 ];
-var C10 = colourIndexes(COLOUR_NAMES12);
+var C10 = colourIndexes(COLOUR_NAMES13);
 var smoothstep3 = (t) => t * t * (3 - 2 * t);
 var between = (i, from, to) => clamp((i - from) / (to - from), 0, 1);
 function holdAt(i) {
   return smoothstep3(between(i, HOLD_FROM - HOLD_EASE, HOLD_FROM)) * (1 - smoothstep3(between(i, HOLD_TO, HOLD_TO + HOLD_EASE)));
 }
 function puffAt(i) {
-  if (i < CROUCH2 || i >= SETTLED) return { tall: 1, lift: 0 };
-  if (i < LAUNCH) return { tall: 1 - 0.22 * smoothstep3(between(i, CROUCH2, LAUNCH)), lift: 0 };
+  if (i < CROUCH3 || i >= SETTLED) return { tall: 1, lift: 0 };
+  if (i < LAUNCH) return { tall: 1 - 0.22 * smoothstep3(between(i, CROUCH3, LAUNCH)), lift: 0 };
   if (i < PEAK) {
     const t2 = between(i, LAUNCH, PEAK);
     return { tall: 0.78 + 0.4 * smoothstep3(t2), lift: 1 - (1 - t2) ** 2 };
@@ -5297,7 +5668,7 @@ function buildPoses10({ mood, stage }) {
   const look = smooth(vx.map((v) => clamp(v * 2.4, -2 * k, 2 * k)), 13);
   const lean = smooth(vx.map((v) => clamp(v * 1.2, -2 * k, 2 * k)), 21);
   const blinks = blinkFrames(mood, [30, 62, 170], FRAMES11);
-  const hops = cyclesFor(mood, HOPS2);
+  const hops = cyclesFor(mood, HOPS3);
   const breaths = cyclesFor(mood, BREATHS3);
   const sways = cyclesFor(mood, SWAYS2);
   return Array.from({ length: FRAMES11 }, (_, i) => {
@@ -5311,7 +5682,7 @@ function buildPoses10({ mood, stage }) {
       look: look[i],
       lean: lean[i],
       tall: (1 + free * (0.1 * (2 * Math.sqrt(air) - 1)) + 0.035 * Math.sin(TAU * breaths * i / FRAMES11)) * puff.tall,
-      squeeze: i >= CROUCH2 + 2 && i < BURST,
+      squeeze: i >= CROUCH3 + 2 && i < BURST,
       open: i >= LAUNCH && i < LAND,
       glow: i >= GLOW_FROM2 && i < GLOW_TO,
       blink: blinks.has(i),
@@ -5542,7 +5913,7 @@ var mushroom = defineCritter({
   frames: FRAMES11,
   delayMs: 60,
   poster: 118,
-  colourNames: COLOUR_NAMES12,
+  colourNames: COLOUR_NAMES13,
   bodyColour: "cap",
   accentColours: ["spot", "spotHi", "spore"],
   fixedColours: ["stem", "stemHi", "stemLo", "eye", "white", "blush", "mouth"],
@@ -5627,7 +5998,7 @@ var GROUND3 = 72;
 var ROCK = 0.13;
 var CHEER_START = 116;
 var CHEER_END = 146;
-var HOPS3 = 2;
+var HOPS4 = 2;
 var CHEER_FLAPS = 4;
 var GAIT = { resting: 0.45, steady: 1, lively: 1 };
 var SWING = { resting: 0.5, steady: 1, lively: 1.8 };
@@ -5672,7 +6043,7 @@ var MARKS6 = [
     [0, -12]
   ]
 ];
-var COLOUR_NAMES13 = [
+var COLOUR_NAMES14 = [
   "rim",
   "line",
   "body",
@@ -5687,7 +6058,7 @@ var COLOUR_NAMES13 = [
   "blush",
   "snow"
 ];
-var C11 = colourIndexes(COLOUR_NAMES13);
+var C11 = colourIndexes(COLOUR_NAMES14);
 function cheerAt(mood, i) {
   if (mood === "resting" || i < CHEER_START || i > CHEER_END) return 0;
   return clamp(Math.min(i - CHEER_START, CHEER_END - i) / 4, 0, 1);
@@ -5730,7 +6101,7 @@ function buildPoses11({ mood }) {
   const look = smooth(vx.map((v) => clamp(v * 3, -2, 2)), 13);
   const blinks = blinkFrames(mood, [24, 70, 168], FRAMES12);
   const span = CHEER_END - CHEER_START;
-  const hops = cyclesFor(mood, HOPS3);
+  const hops = cyclesFor(mood, HOPS4);
   const flaps = cyclesFor(mood, CHEER_FLAPS);
   const gait = GAIT[mood];
   const swing = SWING[mood];
@@ -5963,7 +6334,7 @@ var penguin = defineCritter({
   frames: FRAMES12,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES13,
+  colourNames: COLOUR_NAMES14,
   bodyColour: "body",
   accentColours: ["beak", "beakLo"],
   fixedColours: ["belly", "bellyLo", "eye", "white", "blush", "snow"],
@@ -6133,8 +6504,8 @@ yyyaaaaaaaaaaaaaaaayyy
     }
   ]
 };
-var COLOUR_NAMES14 = [...SHARED_COLOURS, "yellow", "tip", "cheek", "brown", "orange", "cream"];
-var fixed3 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", tip: "#2a2230" };
+var COLOUR_NAMES15 = [...SHARED_COLOURS, "yellow", "tip", "cheek", "brown", "orange", "cream"];
+var fixed4 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", tip: "#2a2230" };
 var pikachu = defineKanto({
   id: "pikachu",
   name: "Pikachu",
@@ -6142,19 +6513,19 @@ var pikachu = defineKanto({
   alt: "Animated pixel art of Pikachu walking back and forth with sparking cheeks and calling down a Thunderbolt",
   effect: "electric",
   stages: [PIKACHU, PIKACHU, PIKACHU, RAICHU],
-  colourNames: COLOUR_NAMES14,
+  colourNames: COLOUR_NAMES15,
   key: { y: "yellow", k: "tip", r: "cheek", n: "brown", a: "orange", c: "cream" },
   poster: 80,
   colourways: [
     {
       id: "classic",
       name: "Classic",
-      colours: { ...fixed3, energy: "#d89a00", mark: "#b8508a", yellow: "#f8d030", cheek: "#e83838", brown: "#8a5a28", orange: "#f08830", cream: "#f8e0a0" }
+      colours: { ...fixed4, energy: "#d89a00", mark: "#b8508a", yellow: "#f8d030", cheek: "#e83838", brown: "#8a5a28", orange: "#f08830", cream: "#f8e0a0" }
     },
     {
       id: "shiny",
       name: "Shiny",
-      colours: { ...fixed3, energy: "#d89a00", mark: "#3a8fd8", yellow: "#f8b830", cheek: "#e83838", brown: "#6a4020", orange: "#e8a040", cream: "#f8e8b8" }
+      colours: { ...fixed4, energy: "#d89a00", mark: "#3a8fd8", yellow: "#f8b830", cheek: "#e83838", brown: "#6a4020", orange: "#e8a040", cream: "#f8e8b8" }
     }
   ]
 });
@@ -6192,7 +6563,7 @@ var EYE_WIDTH2 = [1, 2, 2, 2];
 var EYE_HEIGHT2 = [2, 3, 3, 4];
 var SMALL_HEART = ["XX.XX", "XXXXX", ".XXX.", "..X.."];
 var BIG_HEART = [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."];
-var COLOUR_NAMES15 = [
+var COLOUR_NAMES16 = [
   "rim",
   "line",
   "body",
@@ -6207,7 +6578,7 @@ var COLOUR_NAMES15 = [
   "glow",
   "glowHi"
 ];
-var C12 = colourIndexes(COLOUR_NAMES15);
+var C12 = colourIndexes(COLOUR_NAMES16);
 function buildPoses12({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS9, mood, FRAMES13);
@@ -6434,7 +6805,7 @@ var robot = defineCritter({
   frames: FRAMES13,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES15,
+  colourNames: COLOUR_NAMES16,
   bodyColour: "body",
   accentColours: ["glow", "glowHi"],
   fixedColours: ["steel", "steelLo", "screen", "eye", "white", "heart"],
@@ -6678,8 +7049,8 @@ vvvvvvvvvvvvvvvvvv
     }
   ]
 };
-var COLOUR_NAMES16 = [...SHARED_COLOURS, "light", "blue", "shell", "shellLo", "belly", "fur", "furLo", "cannon"];
-var fixed4 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var COLOUR_NAMES17 = [...SHARED_COLOURS, "light", "blue", "shell", "shellLo", "belly", "fur", "furLo", "cannon"];
+var fixed5 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
 var squirtle = defineKanto({
   id: "squirtle",
   name: "Squirtle",
@@ -6687,19 +7058,19 @@ var squirtle = defineKanto({
   alt: "Animated pixel art of Blastoise walking back and forth blowing bubbles and firing a Water Gun from its cannon",
   effect: "water",
   stages: [SQUIRTLE, SQUIRTLE, WARTORTLE, BLASTOISE],
-  colourNames: COLOUR_NAMES16,
+  colourNames: COLOUR_NAMES17,
   key: { w: "light", v: "blue", h: "shell", H: "shellLo", q: "belly", i: "fur", x: "furLo", G: "cannon" },
   poster: 80,
   colourways: [
     {
       id: "classic",
       name: "Classic",
-      colours: { ...fixed4, energy: "#3a8fd8", mark: "#e8602a", light: "#78c0e8", blue: "#4898c8", shell: "#c89850", shellLo: "#8a6030", belly: "#f8f0d0", fur: "#e0f0ff", furLo: "#b8c0d0", cannon: "#7888a0" }
+      colours: { ...fixed5, energy: "#3a8fd8", mark: "#e8602a", light: "#78c0e8", blue: "#4898c8", shell: "#c89850", shellLo: "#8a6030", belly: "#f8f0d0", fur: "#e0f0ff", furLo: "#b8c0d0", cannon: "#7888a0" }
     },
     {
       id: "shiny",
       name: "Shiny",
-      colours: { ...fixed4, energy: "#3a8fd8", mark: "#d86a9a", light: "#90d8e8", blue: "#7078c8", shell: "#e0a040", shellLo: "#a06820", belly: "#f8f0d0", fur: "#f0e8ff", furLo: "#c8b8d8", cannon: "#9098a8" }
+      colours: { ...fixed5, energy: "#3a8fd8", mark: "#d86a9a", light: "#90d8e8", blue: "#7078c8", shell: "#e0a040", shellLo: "#a06820", belly: "#f8f0d0", fur: "#f0e8ff", furLo: "#c8b8d8", cannon: "#9098a8" }
     }
   ]
 });
@@ -6752,7 +7123,7 @@ var MARKS8 = [
     [0, -11]
   ]
 ];
-var COLOUR_NAMES17 = [
+var COLOUR_NAMES18 = [
   "rim",
   "line",
   "body",
@@ -6769,7 +7140,7 @@ var COLOUR_NAMES17 = [
   "blush",
   "leaf"
 ];
-var C13 = colourIndexes(COLOUR_NAMES17);
+var C13 = colourIndexes(COLOUR_NAMES18);
 function gobbleAt(mood, i) {
   if (mood === "resting" || i < GOBBLE_START || i > GOBBLE_END) return 0;
   return clamp(Math.min(i - GOBBLE_START, GOBBLE_END - i) / 4, 0, 1);
@@ -7061,7 +7432,7 @@ var turkey = defineCritter({
   frames: FRAMES14,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES17,
+  colourNames: COLOUR_NAMES18,
   bodyColour: "body",
   accentColours: ["tail", "tailHi", "tailTip"],
   fixedColours: ["eye", "white", "beak", "beakLo", "wattle", "blush", "leaf"],
@@ -7187,7 +7558,7 @@ var PLATES = [
   [6, -2.5],
   [18, -2.5]
 ];
-var COLOUR_NAMES18 = [
+var COLOUR_NAMES19 = [
   "rim",
   "line",
   "shell",
@@ -7206,7 +7577,7 @@ var COLOUR_NAMES18 = [
   "mouth",
   "bubble"
 ];
-var C14 = colourIndexes(COLOUR_NAMES18);
+var C14 = colourIndexes(COLOUR_NAMES19);
 var ease = (t) => {
   const u = clamp(t, 0, 1);
   return u * u * (3 - 2 * u);
@@ -7492,7 +7863,7 @@ var turtle = defineCritter({
   frames: FRAMES15,
   delayMs: 60,
   poster: 20,
-  colourNames: COLOUR_NAMES18,
+  colourNames: COLOUR_NAMES19,
   bodyColour: "shell",
   accentColours: ["scute", "scuteHi", "bubble"],
   fixedColours: ["eye", "white", "blush", "plastron", "plastronLo"],
@@ -7572,7 +7943,7 @@ var turtle = defineCritter({
 });
 
 // src/critters/index.ts
-var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle];
+var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle, froakie];
 function findCritter(id) {
   return critters.find((critter) => critter.id === id);
 }
@@ -8001,13 +8372,13 @@ async function main() {
   if (colour === LANGUAGES_COLOURWAY && !activity) {
     fail(`colour: ${LANGUAGES_COLOURWAY} draws from your languages, so it needs activity: true.`);
   }
-  const fixed5 = colour !== "" && colour !== LANGUAGES_COLOURWAY;
-  if (fixed5 && usernameChosen) {
+  const fixed6 = colour !== "" && colour !== LANGUAGES_COLOURWAY;
+  if (fixed6 && usernameChosen) {
     fail(
       `An automatic hatchling can't use the fixed colour "${colour}", since each colour belongs to one critter. Use colour: ${LANGUAGES_COLOURWAY}, or leave colour out.`
     );
   }
-  if (fixed5 && picked && !picked.colourways.some((way) => way.id === colour)) {
+  if (fixed6 && picked && !picked.colourways.some((way) => way.id === colour)) {
     fail(
       `${picked.name} doesn't come in "${colour}". Choose from: ${picked.colourways.map((way) => way.id).join(", ")}${activity ? `, or ${LANGUAGES_COLOURWAY}` : ""}.`
     );
@@ -8037,7 +8408,7 @@ async function main() {
   let plan;
   if (!activity) {
     const critter = picked;
-    const way = fixed5 ? colour : critter.colourways[0].id;
+    const way = fixed6 ? colour : critter.colourways[0].id;
     plan = {
       critter,
       colourway: way,
@@ -8070,13 +8441,13 @@ async function main() {
       }
     } else {
       const critter = picked ?? findCritter(legacySurprise ? legacySurpriseFor(login) : hatchlingFor(login, reading?.egg?.poolDate));
-      let colourway = fixed5 ? colour : critter.colourways[0].id;
+      let colourway = fixed6 ? colour : critter.colourways[0].id;
       let traits = DEFAULT_TRAITS;
       if (reading) {
         traits = traitsFor(reading.look.activity, now);
-        if (!fixed5) colourway = languageColourway(critter, reading.look.languages);
+        if (!fixed6) colourway = languageColourway(critter, reading.look.languages);
         console.log(
-          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed5 ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
+          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed6 ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
         );
       } else {
         console.log("Drawing the default critter for now.");

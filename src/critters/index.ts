@@ -6,6 +6,7 @@ import { cat } from "./cat.ts";
 import { charmander } from "./charmander.ts";
 import { dragon } from "./dragon.ts";
 import { fox } from "./fox.ts";
+import { froakie } from "./froakie.ts";
 import { frog } from "./frog.ts";
 import { ghost } from "./ghost.ts";
 import { jellyfish } from "./jellyfish.ts";
@@ -18,10 +19,10 @@ import { turkey } from "./turkey.ts";
 import { turtle } from "./turtle.ts";
 
 /** Every critter the Action can draw. To add one, write its file and list it here. */
-export const critters: readonly Critter[] = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle];
+export const critters: readonly Critter[] = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle, froakie];
 
 /** Critters you can only ask for by name. The egg never hatches into these. */
-export const NAMED_ONLY: readonly string[] = ["pikachu", "charmander", "bulbasaur", "squirtle"];
+export const NAMED_ONLY: readonly string[] = ["pikachu", "charmander", "bulbasaur", "squirtle", "froakie"];
 
 export function findCritter(id: string): Critter | undefined {
   return critters.find((critter) => critter.id === id);

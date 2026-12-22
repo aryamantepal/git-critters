@@ -179,10 +179,6 @@ fieldset {
   outline-offset: 2px;
 }
 
-.starters .hatchling-card:first-child {
-  grid-column: 1 / -1;
-}
-
 .hatchling-card[hidden],
 .empty-search[hidden] {
   display: none;

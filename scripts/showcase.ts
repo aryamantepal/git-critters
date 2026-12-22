@@ -17,6 +17,8 @@ export const SHOWCASE_WIDTH = 1440;
 export const SHOWCASE_HEIGHT = 960;
 export const KANTO_WIDTH = 1440;
 export const KANTO_HEIGHT = 720;
+export const FROAKIE_WIDTH = 1080;
+export const FROAKIE_HEIGHT = 240;
 export const OG_WIDTH = 1200;
 export const OG_HEIGHT = 630;
 
@@ -178,13 +180,24 @@ export function buildShowcaseGif(): Uint8Array {
 /** The README's Kanto banner: the four lines before and after they evolve, using their moves. */
 export function buildKantoGif(): Uint8Array {
   // One row per form: first, middle and last. A line with no middle form leaves that cell empty.
-  const slots: (Cell | null)[] = ([0, 2, 3] as const).flatMap((stage) =>
-    KANTO_IDS.map((id): Cell | null => {
-      const critter = findCritter(id)! as Critter & { formAt(stage: Traits["stage"]): string };
-      if (stage === 2 && critter.formAt(2) === critter.formAt(0)) return null;
-      return { critter, way: critter.colourways[0], traits: { stage, marks: 0, mood: "steady" } };
-    }),
-  );
+  const slots = ([0, 2, 3] as const).flatMap((stage) => KANTO_IDS.map((id) => formCell(id, stage)));
+  return buildFormsGif(slots, KANTO_IDS.length, KANTO_WIDTH, KANTO_HEIGHT);
+}
+
+/** The README's Froakie banner: its three forms side by side, hopping and using their moves. */
+export function buildFroakieGif(): Uint8Array {
+  return buildFormsGif(([0, 2, 3] as const).map((stage) => formCell("froakie", stage)), 3, FROAKIE_WIDTH, FROAKIE_HEIGHT);
+}
+
+/** One form of a starter, or nothing for a middle form it doesn't have. */
+function formCell(id: string, stage: Traits["stage"]): Cell | null {
+  const critter = findCritter(id)! as Critter & { formAt(stage: Traits["stage"]): string };
+  if (stage === 2 && critter.formAt(2) === critter.formAt(0)) return null;
+  return { critter, way: critter.colourways[0], traits: { stage, marks: 0, mood: "steady" } };
+}
+
+/** Starters' forms in a grid, in their own colours, over one whole loop. */
+function buildFormsGif(slots: readonly (Cell | null)[], columns: number, width: number, height: number): Uint8Array {
   const list = slots.filter((cell): cell is Cell => cell !== null);
   const positions = slots.flatMap((cell, at) => (cell ? [at] : []));
   const paletteParts = [0, 0, 0];
@@ -198,22 +211,22 @@ export function buildKantoGif(): Uint8Array {
   const cellHeight = list[0].critter.height * CELL_SCALE;
   const frames: Uint8Array[] = [];
   for (let f = 0; f < list[0].critter.frames; f += KANTO_FRAME_STEP) {
-    const frame = new Uint8Array(KANTO_WIDTH * KANTO_HEIGHT);
+    const frame = new Uint8Array(width * height);
     list.forEach(({ critter, traits }, cell) => {
       blitIndexes(
         frame,
-        KANTO_WIDTH,
+        width,
         critter.frame(f, traits),
         critter,
         offsets[cell],
-        (positions[cell] % KANTO_IDS.length) * cellWidth,
-        Math.floor(positions[cell] / KANTO_IDS.length) * cellHeight,
+        (positions[cell] % columns) * cellWidth,
+        Math.floor(positions[cell] / columns) * cellHeight,
         CELL_SCALE,
       );
     });
     frames.push(frame);
   }
-  return encodeGifFrames(KANTO_WIDTH, KANTO_HEIGHT, new Uint8Array(paletteParts), frames, KANTO_DELAY_MS);
+  return encodeGifFrames(width, height, new Uint8Array(paletteParts), frames, KANTO_DELAY_MS);
 }
 
 const CRC_TABLE = (() => {
@@ -301,6 +314,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const kanto = buildKantoGif();
   writeFileSync("docs/kanto.gif", kanto);
   console.log(`docs/kanto.gif: ${(kanto.length / 1000).toFixed(0)} KB, ${KANTO_WIDTH}x${KANTO_HEIGHT}`);
+  const froakie = buildFroakieGif();
+  writeFileSync("docs/froakie.gif", froakie);
+  console.log(`docs/froakie.gif: ${(froakie.length / 1000).toFixed(0)} KB, ${FROAKIE_WIDTH}x${FROAKIE_HEIGHT}`);
   const png = buildOgPng();
   writeFileSync("site/og.png", png);
   console.log(`docs/showcase.gif: ${(gif.length / 1000).toFixed(0)} KB, ${SHOWCASE_WIDTH}x${SHOWCASE_HEIGHT}, ${FRAME_COUNT} frames`);
