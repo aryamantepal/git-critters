@@ -200,13 +200,14 @@ function buildPossibleHatchlings(): void {
   }
 }
 
-/** The Kanto critters, which you pick by name: each card shows the first form and where it ends up. */
+/** The Kanto critters, which you pick by name: each card shows the first form and every form it evolves into. */
 function buildKantoCritters(): void {
   kantoCards.length = 0;
   kantoCritters.replaceChildren();
   for (const id of NAMED_ONLY) {
     const critter = findCritter(id)! as Critter & { formAt?(stage: Traits["stage"]): string };
-    const label = critter.formAt ? `${critter.formAt(0)} → ${critter.formAt(3)}` : critter.name;
+    const forms = critter.formAt ? ([0, 1, 2, 3] as const).map((stage) => critter.formAt!(stage)) : [critter.name];
+    const label = forms.filter((form, at) => forms.indexOf(form) === at).join(" → ");
     const card = makeCard(critter, label, { ...DEFAULT_TRAITS, stage: 0 });
     kantoCritters.append(card.button);
     kantoCards.push(card);
