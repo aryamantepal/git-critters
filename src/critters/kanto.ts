@@ -21,6 +21,9 @@ export const SHARED_COLOURS = ["rim", "line", "eye", "white", "energy", "mark", 
 
 export type Effect = "electric" | "fire" | "grass" | "water";
 
+/** The move it stops to use once a lap. A stream suits its effect: a Water Gun, Ember or Razor Leaf. */
+export type Move = "stream" | "pins" | "shield" | "mystical";
+
 export interface Layer {
   /** Where the art's top-left pixel goes, not counting the outline. */
   x: number;
@@ -37,8 +40,12 @@ export interface PoseSpec {
   emitter: Point;
   /** Where its marks sit. */
   marks: Point;
-  /** The tip of a burning tail, for the fire line. */
+  /** What burns on a fire line: the tip of its tail or its stick. */
   flame?: Point;
+  /** Where embers rise from, on a fire line's form with nothing burning. */
+  embers?: Point;
+  /** Where Vine Whip comes out, if it isn't just below the emitter. */
+  vines?: Point;
 }
 
 export interface FormSpec extends PoseSpec {
@@ -55,6 +62,8 @@ export interface KantoSpec<Name extends string> {
   effect: Effect;
   /** How it gets about. It walks unless this says it hops. */
   gait?: "hop";
+  /** Its move at each stage, if any isn't a stream. */
+  moves?: readonly [Move, Move, Move, Move];
   /** The form at each stage, 0 to 3. */
   stages: readonly [FormSpec, FormSpec, FormSpec, FormSpec];
   /** Every colour in palette order, starting with `SHARED_COLOURS`. */
@@ -73,6 +82,8 @@ interface Sprite {
   emitter: Point;
   marks: Point;
   flame?: Point;
+  embers?: Point;
+  vines?: Point;
 }
 
 function rowsOf(art: string): string[] {
@@ -133,6 +144,8 @@ function buildSprite(form: PoseSpec, keyIndex: Readonly<Record<string, number>>,
     emitter: shift(form.emitter),
     marks: shift(form.marks),
     flame: form.flame && shift(form.flame),
+    embers: form.embers && shift(form.embers),
+    vines: form.vines && shift(form.vines),
   };
 }
 
@@ -297,7 +310,7 @@ function dot(canvas: Canvas, x: number, y: number, colour: number): void {
 
 /** Something always moves: sparks, embers, leaves or bubbles, born every few frames. */
 function drawAmbient(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose, index: number, C: Colours): void {
-  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  const [ex, ey] = place(sprite, pose, sprite.embers ?? sprite.emitter);
   if (effect === "electric") {
     // Little sparks crackle at the cheek, somewhere new every frame.
     const spots: Point[] = [
@@ -312,8 +325,8 @@ function drawAmbient(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose,
     dot(canvas, ex + (dx + Math.sign(dx || 1)) * pose.facing, ey + dy, C.energy);
     return;
   }
-  if (effect === "fire") return; // the tail flame flickers every frame instead
-  // Leaves drift up from the bulb, and bubbles from the mouth.
+  if (effect === "fire" && !sprite.embers) return; // its flame flickers every frame instead
+  // Leaves drift up from the bulb or quills, bubbles from the mouth, and embers from the ears.
   const every = 5; // divides FRAMES, so the loop closes
   const life = 20;
   for (let age = index % every; age < life; age += every) {
@@ -344,9 +357,85 @@ function drawFlame(canvas: Canvas, sprite: Sprite, pose: Pose, index: number, bi
   canvas.fill(canvas.mask().addDisc(fx, fy - r + 1, Math.max(1, r - 1.4)), C.flameHi);
 }
 
+/** A shape without its outermost pixels, for a bright core whose edge must not touch the page. */
+function inside(mask: Mask): Mask {
+  return mask.minus(mask.grown().minus(mask).grown());
+}
+
+/** Pin Missile: a volley of needles that arc over and stick in the ground. */
+function drawPins(canvas: Canvas, sprite: Sprite, pose: Pose, C: Colours): void {
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  const f = pose.facing;
+  for (let n = 0; n < 5; n++) {
+    const age = (pose.move - n * 0.09) / 0.6;
+    if (age <= 0) continue;
+    const t = Math.min(1, age);
+    const far = 20 + n * 7 + sprite.width * 0.4;
+    const at = (s: number): Point => [ex + f * far * s, ey + (GROUND - 3 - ey) * s - 44 * s * (1 - s)];
+    const [x, y] = at(t);
+    const [bx, by] = at(Math.max(0, t - 0.05));
+    const long = Math.hypot(x - bx, y - by) || 1;
+    const pin = canvas.mask().addLine([[x - ((x - bx) / long) * 5, y - ((y - by) / long) * 5], [x, y]]);
+    glowLine(canvas, clip(pin), C);
+  }
+}
+
+/** Spiky Shield: a hexagon of light opens in front of it, ringed with spikes, and shrinks away. */
+function drawShield(canvas: Canvas, sprite: Sprite, pose: Pose, C: Colours): void {
+  const t = pose.move;
+  const open = Math.min(1, t / 0.25, (1 - t) / 0.2);
+  if (open <= 0) return;
+  const x = pose.x + pose.facing * (sprite.width / 2 + 2);
+  const y = pose.top + sprite.height * 0.52;
+  const r = 15 * open;
+  const ring = (inner: number, outer: number, points: number): Point[] =>
+    Array.from({ length: points * 2 }, (_, n): Point => {
+      const reach = n % 2 === 0 ? outer : inner;
+      const angle = (Math.PI * n) / points;
+      return [x + Math.cos(angle) * reach * 0.6, y + Math.sin(angle) * reach];
+    });
+  const spikes = clip(canvas.mask().addPolygon(ring(r, r + (Math.floor(t * 12) % 2 === 0 ? 7 : 5) * open, 6)));
+  const frame = spikes.minus(canvas.mask().addPolygon(ring(r * 0.62, r * 0.62, 6)));
+  // A see-through shield: a spiked frame with a bright band, and whoever is behind still showing.
+  canvas.fill(frame, C.energy);
+  canvas.fill(inside(frame).and(canvas.mask().addPolygon(ring(r * 0.95, r * 0.95, 6))), C.flash);
+}
+
+/** Mystical Fire: a ring of flames spins out of the wand, widening as it goes. */
+function drawMystical(canvas: Canvas, sprite: Sprite, pose: Pose, C: Colours): void {
+  const t = pose.move;
+  const [wx, wy] = place(sprite, pose, sprite.flame ?? sprite.emitter);
+  const f = pose.facing;
+  const far = clamp(t / 0.85, 0, 1);
+  const x = wx + f * (6 + far * 11);
+  const y = wy - 5 + far * 12;
+  const reach = 3 + far * 8;
+  const size = (t > 0.8 ? (1 - t) / 0.2 : 1) * (1.8 + far);
+  if (size < 0.5) return;
+  const fire = canvas.mask();
+  const heads = canvas.mask();
+  for (let n = 0; n < 6; n++) {
+    const turn = f * t * 14 + (TAU * n) / 6;
+    // Each flame trails two smaller ones round the ring.
+    for (const [back, scale] of [[0.62, 0.35], [0.34, 0.65], [0, 1]]) {
+      const angle = turn - f * back;
+      const px = x + Math.cos(angle) * reach * 0.75;
+      const py = y + Math.sin(angle) * reach;
+      fire.addDisc(px, py, size * scale);
+      if (scale === 1) heads.addDisc(px, py, size);
+    }
+  }
+  const drawn = clip(fire);
+  canvas.fill(drawn, C.energy);
+  canvas.fill(inside(drawn).and(heads), C.flameHi);
+}
+
 /** The move it stops to use once a lap. */
-function drawMove(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose, C: Colours): void {
+function drawMove(canvas: Canvas, effect: Effect, kind: Move, sprite: Sprite, pose: Pose, C: Colours): void {
   if (pose.move < 0) return;
+  if (kind === "pins") return drawPins(canvas, sprite, pose, C);
+  if (kind === "shield") return drawShield(canvas, sprite, pose, C);
+  if (kind === "mystical") return drawMystical(canvas, sprite, pose, C);
   const t = pose.move;
   const [ex, ey] = place(sprite, pose, sprite.emitter);
   const f = pose.facing;
@@ -454,9 +543,7 @@ function drawThrow(canvas: Canvas, thrown: Throw, index: number, star: boolean, 
     };
     const drawn = clip(blade(r).grown());
     canvas.fill(drawn, C.energy);
-    // The bright core only where the star surrounds it, so the edge always shows on both pages.
-    const edge = drawn.grown().minus(drawn);
-    canvas.fill(blade(r * 0.62).and(drawn).minus(edge.grown()), C.flash);
+    canvas.fill(blade(r * 0.62).and(inside(drawn)), C.flash);
     return;
   }
   const r = 2.5 + flight * 4.5;
@@ -673,7 +760,7 @@ function drawRestMove(canvas: Canvas, effect: Effect, sprite: Sprite, pose: Pose
     return;
   }
   // Two vines reach out of its back, rear up, lash forward with a crack, and pull back.
-  const root: Point = [ex - f * 2 * size, ey + 3 * size];
+  const root: Point = sprite.vines ? place(sprite, pose, sprite.vines) : [ex - f * 2 * size, ey + 3 * size];
   const crack = 0.55;
   for (const [n, lag, spread] of [
     [0, 0, 0],
@@ -762,7 +849,7 @@ export function defineKanto<Name extends string>(spec: KantoSpec<Name>): KantoCr
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C);
     if (hops) for (const thrown of throws) drawThrow(canvas, thrown, index, traits.stage === 3, C);
-    else drawMove(canvas, spec.effect, sprite, pose, C);
+    else drawMove(canvas, spec.effect, spec.moves?.[traits.stage] ?? "stream", sprite, pose, C);
     for (const ball of balls) drawBall(canvas, ball, index, C);
     drawRestMove(canvas, spec.effect, sprite, pose, index, C);
     canvas.strengthenEdges([[C.line, C.rim]]);

@@ -11,7 +11,8 @@ inputs:
       hatches into the critter chosen from the login. Existing named values and "surprise"
       remain supported for backwards compatibility: dragon, axolotl, jellyfish, ghost, robot,
       cat, frog, mushroom, turtle, bat, penguin, fox and turkey, and the evolving starters
-      pikachu, charmander, bulbasaur, squirtle and froakie.
+      pikachu, charmander, bulbasaur, squirtle, chespin,
+      fennekin and froakie.
     required: false
     default: ""
   colour:

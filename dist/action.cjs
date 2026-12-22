@@ -1820,7 +1820,9 @@ function buildSprite(form, keyIndex, line) {
     ],
     emitter: shift(form.emitter),
     marks: shift(form.marks),
-    flame: form.flame && shift(form.flame)
+    flame: form.flame && shift(form.flame),
+    embers: form.embers && shift(form.embers),
+    vines: form.vines && shift(form.vines)
   };
 }
 var WALK_RIGHT = 0;
@@ -1952,7 +1954,7 @@ function dot(canvas, x, y, colour) {
   if (px >= MARGIN4 && px < WIDTH4 - MARGIN4 && py >= MARGIN4 && py < HEIGHT4 - MARGIN4) canvas.pixels[py * WIDTH4 + px] = colour;
 }
 function drawAmbient(canvas, effect, sprite, pose, index, C15) {
-  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  const [ex, ey] = place(sprite, pose, sprite.embers ?? sprite.emitter);
   if (effect === "electric") {
     const spots = [
       [-2, -2],
@@ -1966,7 +1968,7 @@ function drawAmbient(canvas, effect, sprite, pose, index, C15) {
     dot(canvas, ex + (dx + Math.sign(dx || 1)) * pose.facing, ey + dy, C15.energy);
     return;
   }
-  if (effect === "fire") return;
+  if (effect === "fire" && !sprite.embers) return;
   const every = 5;
   const life = 20;
   for (let age = index % every; age < life; age += every) {
@@ -1994,8 +1996,73 @@ function drawFlame(canvas, sprite, pose, index, big, C15) {
   canvas.sticker(outer, C15.flame, C15.line);
   canvas.fill(canvas.mask().addDisc(fx, fy - r + 1, Math.max(1, r - 1.4)), C15.flameHi);
 }
-function drawMove(canvas, effect, sprite, pose, C15) {
+function inside(mask) {
+  return mask.minus(mask.grown().minus(mask).grown());
+}
+function drawPins(canvas, sprite, pose, C15) {
+  const [ex, ey] = place(sprite, pose, sprite.emitter);
+  const f = pose.facing;
+  for (let n = 0; n < 5; n++) {
+    const age = (pose.move - n * 0.09) / 0.6;
+    if (age <= 0) continue;
+    const t = Math.min(1, age);
+    const far = 20 + n * 7 + sprite.width * 0.4;
+    const at = (s) => [ex + f * far * s, ey + (GROUND - 3 - ey) * s - 44 * s * (1 - s)];
+    const [x, y] = at(t);
+    const [bx, by] = at(Math.max(0, t - 0.05));
+    const long = Math.hypot(x - bx, y - by) || 1;
+    const pin = canvas.mask().addLine([[x - (x - bx) / long * 5, y - (y - by) / long * 5], [x, y]]);
+    glowLine(canvas, clip(pin), C15);
+  }
+}
+function drawShield(canvas, sprite, pose, C15) {
+  const t = pose.move;
+  const open = Math.min(1, t / 0.25, (1 - t) / 0.2);
+  if (open <= 0) return;
+  const x = pose.x + pose.facing * (sprite.width / 2 + 2);
+  const y = pose.top + sprite.height * 0.52;
+  const r = 15 * open;
+  const ring = (inner, outer, points) => Array.from({ length: points * 2 }, (_, n) => {
+    const reach = n % 2 === 0 ? outer : inner;
+    const angle = Math.PI * n / points;
+    return [x + Math.cos(angle) * reach * 0.6, y + Math.sin(angle) * reach];
+  });
+  const spikes = clip(canvas.mask().addPolygon(ring(r, r + (Math.floor(t * 12) % 2 === 0 ? 7 : 5) * open, 6)));
+  const frame = spikes.minus(canvas.mask().addPolygon(ring(r * 0.62, r * 0.62, 6)));
+  canvas.fill(frame, C15.energy);
+  canvas.fill(inside(frame).and(canvas.mask().addPolygon(ring(r * 0.95, r * 0.95, 6))), C15.flash);
+}
+function drawMystical(canvas, sprite, pose, C15) {
+  const t = pose.move;
+  const [wx, wy] = place(sprite, pose, sprite.flame ?? sprite.emitter);
+  const f = pose.facing;
+  const far = clamp(t / 0.85, 0, 1);
+  const x = wx + f * (6 + far * 11);
+  const y = wy - 5 + far * 12;
+  const reach = 3 + far * 8;
+  const size = (t > 0.8 ? (1 - t) / 0.2 : 1) * (1.8 + far);
+  if (size < 0.5) return;
+  const fire = canvas.mask();
+  const heads = canvas.mask();
+  for (let n = 0; n < 6; n++) {
+    const turn = f * t * 14 + TAU * n / 6;
+    for (const [back, scale] of [[0.62, 0.35], [0.34, 0.65], [0, 1]]) {
+      const angle = turn - f * back;
+      const px = x + Math.cos(angle) * reach * 0.75;
+      const py = y + Math.sin(angle) * reach;
+      fire.addDisc(px, py, size * scale);
+      if (scale === 1) heads.addDisc(px, py, size);
+    }
+  }
+  const drawn = clip(fire);
+  canvas.fill(drawn, C15.energy);
+  canvas.fill(inside(drawn).and(heads), C15.flameHi);
+}
+function drawMove(canvas, effect, kind, sprite, pose, C15) {
   if (pose.move < 0) return;
+  if (kind === "pins") return drawPins(canvas, sprite, pose, C15);
+  if (kind === "shield") return drawShield(canvas, sprite, pose, C15);
+  if (kind === "mystical") return drawMystical(canvas, sprite, pose, C15);
   const t = pose.move;
   const [ex, ey] = place(sprite, pose, sprite.emitter);
   const f = pose.facing;
@@ -2087,8 +2154,7 @@ function drawThrow(canvas, thrown, index, star, C15) {
     };
     const drawn = clip(blade(r2).grown());
     canvas.fill(drawn, C15.energy);
-    const edge = drawn.grown().minus(drawn);
-    canvas.fill(blade(r2 * 0.62).and(drawn).minus(edge.grown()), C15.flash);
+    canvas.fill(blade(r2 * 0.62).and(inside(drawn)), C15.flash);
     return;
   }
   const r = 2.5 + flight * 4.5;
@@ -2259,13 +2325,13 @@ function drawRestMove(canvas, effect, sprite, pose, index, C15) {
         continue;
       }
       const ring = clip(canvas.mask().addDisc(x, y, r));
-      const inside = canvas.mask().addDisc(x, y, r - 1);
-      canvas.fill(ring.minus(inside), C15.energy);
+      const inside2 = canvas.mask().addDisc(x, y, r - 1);
+      canvas.fill(ring.minus(inside2), C15.energy);
       dot(canvas, x - f * Math.max(0, r - 2), y - Math.max(0, r - 2), C15.energy);
     }
     return;
   }
-  const root = [ex - f * 2 * size, ey + 3 * size];
+  const root = sprite.vines ? place(sprite, pose, sprite.vines) : [ex - f * 2 * size, ey + 3 * size];
   const crack = 0.55;
   for (const [n, lag, spread] of [
     [0, 0, 0],
@@ -2341,7 +2407,7 @@ function defineKanto(spec) {
     if (hasFlame) drawFlame(canvas, sprite, pose, index, traits.stage === 3 ? 1 : 0, C15);
     drawAmbient(canvas, spec.effect, sprite, pose, index, C15);
     if (hops) for (const thrown of throws) drawThrow(canvas, thrown, index, traits.stage === 3, C15);
-    else drawMove(canvas, spec.effect, sprite, pose, C15);
+    else drawMove(canvas, spec.effect, spec.moves?.[traits.stage] ?? "stream", sprite, pose, C15);
     for (const ball of balls) drawBall(canvas, ball, index, C15);
     drawRestMove(canvas, spec.effect, sprite, pose, index, C15);
     canvas.strengthenEdges([[C15.line, C15.rim]]);
@@ -3244,6 +3310,231 @@ var charmander = defineKanto({
   ]
 });
 
+// src/critters/chespin.ts
+var CHESPIN = {
+  name: "Chespin",
+  emitter: [10, 1],
+  vines: [14, 4],
+  marks: [12, 19],
+  layers: [
+    {
+      x: 0,
+      y: 17,
+      art: `
+gg.....
+.ggg...
+.gggggg
+..ggggg
+...ggg.`
+    },
+    {
+      x: 5,
+      y: 14,
+      art: `
+..bbbbbbbbbb..
+.bbbbbbbbbbbb.
+bbbmmmmmmmbbbb
+bbmmmmmmmmmbbb
+bbmmmmmmmmm.mm
+.bmmmmmmmmm...
+.bbbmmmmmbb...
+.bbbb..bbbb...
+.mmmm..mmmmm..`
+    },
+    {
+      x: 2,
+      y: 0,
+      art: `
+..g....g....g.....
+..gg...gg...gg..g.
+..ggg..ggg..ggggg.
+..ggggggggggggggg.
+.ggGggggGggggGgggg
+.gggggggggggggggg.
+ggggggmmmggggmmmg.
+gggggmmmmmmmmmmmmm
+ggggmmmmWEmmmmWEmm
+ggggmmmmEEmmmmEEmm
+.gggmmmmEEmnnmEEm.
+.gggmmmmmmmnmmmmm.
+..ggmmmmmmwwwmmm..
+....mmmmmmmmmmm...`
+    }
+  ]
+};
+var QUILLADIN = {
+  name: "Quilladin",
+  emitter: [10, 2],
+  vines: [18, 4],
+  marks: [16, 24],
+  layers: [
+    {
+      x: 1,
+      y: 8,
+      art: `
+......gggggggggggggg....
+....gggggggggggggggggg..
+...ggggggggggggggggggggg
+gggggGgggggggggggggGgggg
+.ggggggggggggggggggggggg
+..gggggggggggggggggggggg
+ggggGgggggggggggggggGggg
+.ggggggggggggggggggggggg
+..gggggggggggggggggggggg
+gggggGgggggggggggggGgggg
+.ggggggggggggggggggggggg
+...ggggggggggggggggggggg
+....ggggggggggggggggggg.
+......ggggggggggggggg...
+......bbbbb....bbbbb....
+.....mmmmmm....mmmmmm...`
+    },
+    {
+      x: 20,
+      y: 17,
+      art: `
+bbb..
+bbbbb
+.bbbb
+..mmm
+..mm.`
+    },
+    {
+      x: 6,
+      y: 0,
+      art: `
+.gg...........gg..
+.ggg....g....ggg..
+..ggg..ggg..ggg...
+..ggggggggggggg...
+.ggGgggggggggGggg.
+.gggggmmmmmmmgggg.
+ggggmmmmmmmmmmmmg.
+gggmmmmmmmmmmmmmmm
+gggmmmWEmmmmmmWEmm
+gggmmmEEmmnnnmEEmm
+.ggmmmEEmmmnmmEEm.
+..gmmmmmmmmmmmmmm.
+...mmmmmmwwwwmmm..
+.....mmmmmmmmm....`
+    }
+  ]
+};
+var CHESNAUGHT = {
+  name: "Chesnaught",
+  emitter: [10, 3],
+  vines: [26, 4],
+  marks: [20, 19],
+  layers: [
+    {
+      x: 0,
+      y: 3,
+      art: `
+......r...................
+.....rrr.....r............
+.....rrrr...rrr...........
+....gggggggggrrr..........
+...gggggggggggggg.........
+r.gggggggggggggggg........
+rrrgggggGggggggggggg......
+rrrrggggggggggggggggg.....
+.rrggggggggggGggggggg.....
+..ggggggggggggggggggg.....
+r.gggGggggggggggggggg.....
+rrrggggggggggggggggggg....
+rrrrgggggggGggggggggg.....
+.rrgggggggggggggggggg.....
+..ggggGgggggggggggggg.....
+r.ggggggggggggggggggg.....
+rrrggggggggggggggggg......
+rrrrgggggGgggggggggg......
+..ggggggggggggggggg.......
+...ggggggggggggggg........
+....gggggggggggggg........`
+    },
+    {
+      x: 8,
+      y: 13,
+      art: `
+....wwwwwwwwwwwwww......
+...wwwwwwwwwwwwwwwww....
+..wwwwwwwwwwwwwwwwwww...
+..wwwwwwwwwwwwwwwwwww...
+.bbwwwwwwwwwwwwwwwwww...
+.bbwwwwwwwwwwwwwwwwbb...
+.bbbwwwwwwwwwwwwwwbbb...
+.bbbbwwwwwwwwwwwwbbbb...
+.bbbbbwwwwwwwwwwbbbbb...
+.bbbbbbbwwwwwwbbbbbbb...
+.bbbbbbbbb..bbbbbbbbb...
+.gggggggg....gggggggg...
+.ggGggggg....ggGggggg...
+.gggggggg....gggggggg...
+.mmmmmmmm....mmmmmmmmm..`
+    },
+    {
+      x: 27,
+      y: 14,
+      art: `
+bbbb.....
+bbbbbb...
+.bbbbbb..
+..gggggg.
+.ggggGggr
+.ggGggggg
+.gggggGgr
+..gggggg.
+..mmmmm..
+...mmm...`
+    },
+    {
+      x: 13,
+      y: 0,
+      art: `
+...gg........gg...
+...ggg......ggg...
+...gggbbbbbbggg...
+...bbbbbbbbbbbbb..
+..bbbbbbbbbbbbbbb.
+.wbbbbWEbbbbbWEbb.
+.wwbbbEEbbbbbEEbbb
+wwwbbbbbmmmmmmmbbb
+wwwwbbmmmmnnmmmmm.
+wwwwwmmmmmmmmmmmm.
+.wwwwwmmoooooomm..
+.wwwwwwwmmmmmmww..
+..wwwwwwwwwwwwww..
+....wwwwwwwwww....`
+    }
+  ]
+};
+var COLOUR_NAMES7 = [...SHARED_COLOURS, "shell", "shellLo", "face", "fur", "mane", "spike", "nose"];
+var fixed3 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var chespin = defineKanto({
+  id: "chespin",
+  name: "Chespin",
+  blurb: "Chespin, then Quilladin, then Chesnaught. Leaves drift off its quills, and once a loop it fires a Pin Missile or raises a Spiky Shield.",
+  alt: "Animated pixel art of Chesnaught walking back and forth, raising a Spiky Shield and lashing out with a Vine Whip",
+  effect: "grass",
+  moves: ["pins", "pins", "pins", "shield"],
+  stages: [CHESPIN, CHESPIN, QUILLADIN, CHESNAUGHT],
+  colourNames: COLOUR_NAMES7,
+  key: { g: "shell", G: "shellLo", m: "face", b: "fur", w: "mane", r: "spike", n: "nose" },
+  poster: 78,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed3, energy: "#3f9a3a", mark: "#e8602a", shell: "#80b850", shellLo: "#588838", face: "#e8c890", fur: "#a87048", mane: "#f8f4e8", spike: "#d85040", nose: "#d85040" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed3, energy: "#3f9a3a", mark: "#d86a9a", shell: "#d89850", shellLo: "#a06830", face: "#f0d8a8", fur: "#985840", mane: "#f8f0e0", spike: "#589848", nose: "#c84848" }
+    }
+  ]
+});
+
 // src/critters/dragon.ts
 var WIDTH6 = 180;
 var HEIGHT6 = 120;
@@ -3269,7 +3560,7 @@ var WAYPOINTS3 = [
   [66, 47],
   [40, 62]
 ];
-var COLOUR_NAMES7 = [
+var COLOUR_NAMES8 = [
   "rim",
   // silhouette edge: must read on light and dark pages
   "line",
@@ -3291,7 +3582,7 @@ var COLOUR_NAMES7 = [
   "fireOuter",
   "fireMid"
 ];
-var C5 = colourIndexes(COLOUR_NAMES7);
+var C5 = colourIndexes(COLOUR_NAMES8);
 var ART_KEY2 = {
   o: C5.body,
   h: C5.bodyHi,
@@ -3762,7 +4053,7 @@ var dragon = defineCritter({
   frames: FRAMES6,
   delayMs: 60,
   poster: 46,
-  colourNames: COLOUR_NAMES7,
+  colourNames: COLOUR_NAMES8,
   bodyColour: "body",
   accentColours: ["wingHi", "wing", "wingLo", "wingFar", "wingFarLo", "fireOuter", "fireMid"],
   fixedColours: ["horn", "hornLo", "eye", "white"],
@@ -3844,6 +4135,234 @@ var dragon = defineCritter({
   draw: draw5
 });
 
+// src/critters/fennekin.ts
+var FENNEKIN = {
+  name: "Fennekin",
+  emitter: [27, 13],
+  embers: [14, 3],
+  marks: [13, 20],
+  layers: [
+    {
+      x: 0,
+      y: 9,
+      art: `
+..rr.......
+.rrrr......
+rrrrrr.....
+rrryyyy....
+.yyyyyyy...
+.yyyyyyyy..
+..yyyyyyyy.
+...yyyyyyyy
+.....yyyyyy`
+    },
+    {
+      x: 7,
+      y: 15,
+      art: `
+.yyyyyyyyyy....
+yyyyyyyyyyyyy..
+yyyyyyyyyyyyyy.
+yyyyyyyyyyyyyy.
+yyyyyyyyyyyyy..
+yyyy.....yyyy..
+.yyy.....yyyy..
+.ddd......ddd..
+.ddd......ddd..`
+    },
+    {
+      x: 8,
+      y: 0,
+      art: `
+..rr..........rr...
+.rrry........yrrr..
+.rrryy......yyrrr..
+.yrrryy....yyrrry..
+.yyrrryy..yyrrryy..
+..yyrryyyyyyrryy...
+..yyyyyyyyyyyyyy...
+..yyyyyyyyyyyyyyy..
+.yyyyyyyyyyyyyyyy..
+wyyyyWryyyyyyWryyw.
+wwyyyErryyyyyErryww
+wwwyyEryyyyyyEryyww
+.wwwwyyyywwwyyyww..
+..wwwwwwwwddwwww...
+...wwwwwwwwwwww....
+.....wwwwwwww......`
+    }
+  ]
+};
+var BRAIXEN = {
+  name: "Braixen",
+  emitter: [32, 8],
+  marks: [14, 19],
+  flame: [29, 11],
+  layers: [
+    {
+      x: 0,
+      y: 13,
+      art: `
+..rrr.....
+.rrrrr....
+rrrrrrr...
+rrryyyyy..
+.yyyyyyy..
+.yyyyyyyy.
+..yyyyyyyy
+...yyyyyyy
+....yyyyyy`
+    },
+    {
+      x: 28,
+      y: 11,
+      art: `
+kk
+kk
+kk
+kk
+kk
+kk
+kk`
+    },
+    {
+      x: 9,
+      y: 15,
+      art: `
+..wwwwwwww.........
+..yyyyyyyyyy.......
+..yyyyyyyyyyyyyyww.
+..yyyyyyy..yyyyyww.
+..yyyyyyyy.........
+.wwwwwwwwww........
+wwwwwwwwwwww.......
+wwwwwwwwwwwww......
+.wwwwwwwwwww.......
+..dddddddddd.......
+..dddd..dddd.......
+..dddd..dddd.......
+..ddd....ddd.......
+..ddd....ddd.......
+..rrrr...rrrr......`
+    },
+    {
+      x: 5,
+      y: 0,
+      art: `
+..rr.........rr...
+.rrrr.......rrrr..
+.rrrry.....yrrrr..
+.yrrryy...yyrrry..
+..yrrryy.yyrrry...
+..yyrryyyyyrryy...
+...yyyyyyyyyyyy...
+..yyyyyyyyyyyyyy..
+.wyyyyWryyyyyWryy.
+wwyyyyErryyyyErryy
+wwwyyyEryyyyyEryyw
+.wwwwyyyywwwyyyww.
+..wwwwwwwwwddwww..
+....wwwwwwwwww....`
+    }
+  ]
+};
+var DELPHOX = {
+  name: "Delphox",
+  emitter: [27, 13],
+  marks: [17, 24],
+  flame: [29, 11],
+  layers: [
+    {
+      x: 28,
+      y: 11,
+      art: `
+kk
+kk
+kk
+kk
+kk
+kk
+kk
+kk
+kk
+kk`
+    },
+    {
+      x: 4,
+      y: 16,
+      art: `
+......rrrrrrrrrr...........
+.....rrrrrrrrrrrr..........
+....rrrwwwwwwwrrrrr........
+....rrrwwwwwwwrrrrrrrrrddd.
+...rrrrwwwwwwwrrrrrrrrrddd.
+...rrrrrwwwwwrrr.RRRRRR....
+...rrrrrwwwwwrrr...RRR.....
+...rrrrrwwwwwrrr...........
+...rrrrrrwwwrrrr...........
+..yyyyyyrrrryyyyy..........
+..yyyyyyyrryyyyyyy.........
+.rrryyyyyrryyyyrrr.........
+.rrrrryyyrryyyrrrrr........
+.rrrrrrrrrrrrrrrrrr........
+rrrrRrrrrrrrrrrRrrrr.......
+rrrrRrrrrrrrrrrRrrrr.......
+rrrrRrrrrRrrrrrRrrrrr......
+yyyyyyyyyyyyyyyyyyyyy......
+.yyyyyyyyyyyyyyyyyyy.......
+...ddddd....ddddd..........`
+    },
+    {
+      x: 3,
+      y: 0,
+      art: `
+....rr............rr......
+...rrrr..........rrrr.....
+...yrrry........yrrry.....
+...yyrryy......yyrryy.....
+....yyrryyyyyyyyrryy......
+....yyyyyyyyyyyyyyyy......
+...yyyyyyyyyyyyyyyyyy.....
+...yyyyyyyyyyyyyyyyyyy....
+rrwyyyyyWryyyyyyWryyywrr..
+rrrwyyyyErryyyyyErryywrrr.
+rrrrwyyyEryyyyyyEryywrrrr.
+rrrrwwyyyyyywwwyyyywwrrrr.
+.rrrrwwwwwwwwwddwwww.rrr..
+.rrrr.wwwwwwwwwwwww..rrr..
+..rrrr..wwwwwwwww...rrr...
+...rrr..............rr....
+....rr....................`
+    }
+  ]
+};
+var COLOUR_NAMES9 = [...SHARED_COLOURS, "coat", "red", "redLo", "fluff", "dark", "stick", "flame", "flameHi"];
+var fixed4 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var fennekin = defineKanto({
+  id: "fennekin",
+  name: "Fennekin",
+  blurb: "Fennekin, then Braixen, then Delphox. Embers rise from its ears until it carries a burning stick, and once a loop it uses Ember or Mystical Fire.",
+  alt: "Animated pixel art of Delphox walking back and forth with a burning wand, casting a swirl of Mystical Fire",
+  effect: "fire",
+  moves: ["stream", "stream", "stream", "mystical"],
+  stages: [FENNEKIN, FENNEKIN, BRAIXEN, DELPHOX],
+  colourNames: COLOUR_NAMES9,
+  key: { y: "coat", r: "red", R: "redLo", w: "fluff", d: "dark", k: "stick" },
+  poster: 78,
+  colourways: [
+    {
+      id: "classic",
+      name: "Classic",
+      colours: { ...fixed4, energy: "#e8602a", mark: "#3a8fd8", coat: "#f8d058", red: "#d85038", redLo: "#a03428", fluff: "#fff8e8", dark: "#4a4048", stick: "#8a5c38", flame: "#f8a030", flameHi: "#ffe880" }
+    },
+    {
+      id: "shiny",
+      name: "Shiny",
+      colours: { ...fixed4, energy: "#e8602a", mark: "#3a8fd8", coat: "#e8dcc8", red: "#9868b8", redLo: "#704890", fluff: "#fffaf4", dark: "#504858", stick: "#7a5c50", flame: "#f8a030", flameHi: "#ffe880" }
+    }
+  ]
+});
+
 // src/critters/fox.ts
 var WIDTH7 = 180;
 var HEIGHT7 = 120;
@@ -3906,7 +4425,7 @@ var BLAZE = [12.5, 19];
 var BLAZE_DEPTH = 2.2;
 var BANDS = [[], [], [-10.5], [-10.5, -4.5]];
 var BAND_HALF = 0.9;
-var COLOUR_NAMES8 = [
+var COLOUR_NAMES10 = [
   "rim",
   "line",
   "body",
@@ -3919,7 +4438,7 @@ var COLOUR_NAMES8 = [
   "white",
   "nose"
 ];
-var C6 = colourIndexes(COLOUR_NAMES8);
+var C6 = colourIndexes(COLOUR_NAMES10);
 function eventAt(mood, i) {
   if (mood === "resting" || i < EVENT_START || i > EVENT_END) return 0;
   return clamp(Math.min(i - EVENT_START, EVENT_END - i) / 4, 0, 1);
@@ -4182,7 +4701,7 @@ var fox = defineCritter({
   frames: FRAMES7,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES8,
+  colourNames: COLOUR_NAMES10,
   bodyColour: "body",
   accentColours: ["sock"],
   fixedColours: ["cream", "creamLo", "eye", "white", "nose"],
@@ -4462,8 +4981,8 @@ cc..............................`
     ]
   }
 };
-var COLOUR_NAMES9 = [...SHARED_COLOURS, "skin", "skinLo", "pale", "foam", "foamLo", "iris", "navy", "cream", "scarf", "scarfLo", "crest", "red"];
-var fixed3 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var COLOUR_NAMES11 = [...SHARED_COLOURS, "skin", "skinLo", "pale", "foam", "foamLo", "iris", "navy", "cream", "scarf", "scarfLo", "crest", "red"];
+var fixed5 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
 var froakie = defineKanto({
   id: "froakie",
   name: "Froakie",
@@ -4472,19 +4991,19 @@ var froakie = defineKanto({
   effect: "water",
   gait: "hop",
   stages: [FROAKIE, FROAKIE, FROGADIER, GRENINJA],
-  colourNames: COLOUR_NAMES9,
+  colourNames: COLOUR_NAMES11,
   key: { b: "skin", B: "skinLo", w: "pale", f: "foam", F: "foamLo", y: "iris", n: "navy", c: "cream", t: "scarf", T: "scarfLo", s: "crest", r: "red" },
   poster: 42,
   colourways: [
     {
       id: "classic",
       name: "Classic",
-      colours: { ...fixed3, energy: "#3a8fd8", mark: "#e8602a", skin: "#68b0e0", skinLo: "#4080b8", pale: "#e8f4fa", foam: "#f4f8ff", foamLo: "#b8c8e0", iris: "#f8d840", navy: "#3a62a0", cream: "#f8ecb0", scarf: "#e888a0", scarfLo: "#b85c78", crest: "#88c8e8", red: "#e04850" }
+      colours: { ...fixed5, energy: "#3a8fd8", mark: "#e8602a", skin: "#68b0e0", skinLo: "#4080b8", pale: "#e8f4fa", foam: "#f4f8ff", foamLo: "#b8c8e0", iris: "#f8d840", navy: "#3a62a0", cream: "#f8ecb0", scarf: "#e888a0", scarfLo: "#b85c78", crest: "#88c8e8", red: "#e04850" }
     },
     {
       id: "shiny",
       name: "Shiny",
-      colours: { ...fixed3, energy: "#3a8fd8", mark: "#d86a9a", skin: "#70c8d0", skinLo: "#4898a8", pale: "#f0f8f0", foam: "#fff4e8", foamLo: "#d8c0b0", iris: "#f8a048", navy: "#383844", cream: "#f0f0f0", scarf: "#d84048", scarfLo: "#982838", crest: "#8890a0", red: "#f06050" }
+      colours: { ...fixed5, energy: "#3a8fd8", mark: "#d86a9a", skin: "#70c8d0", skinLo: "#4898a8", pale: "#f0f8f0", foam: "#fff4e8", foamLo: "#d8c0b0", iris: "#f8a048", navy: "#383844", cream: "#f0f0f0", scarf: "#d84048", scarfLo: "#982838", crest: "#8890a0", red: "#f06050" }
     }
   ]
 });
@@ -4543,7 +5062,7 @@ var MARKS3 = [
     [2.2, 21]
   ]
 ];
-var COLOUR_NAMES10 = [
+var COLOUR_NAMES12 = [
   "rim",
   "line",
   "body",
@@ -4562,7 +5081,7 @@ var COLOUR_NAMES10 = [
   "padLo",
   "water"
 ];
-var C7 = colourIndexes(COLOUR_NAMES10);
+var C7 = colourIndexes(COLOUR_NAMES12);
 var smoothstep2 = (t) => t * t * (3 - 2 * t);
 var squash = (since) => since < 4 ? -(1 - since / 4) : 0;
 function stanceAt(index, hops) {
@@ -4900,7 +5419,7 @@ var frog = defineCritter({
   frames: FRAMES8,
   delayMs: 60,
   poster: 108,
-  colourNames: COLOUR_NAMES10,
+  colourNames: COLOUR_NAMES12,
   bodyColour: "body",
   accentColours: ["spot"],
   fixedColours: ["eye", "white", "blush", "mouth", "tongue", "bug", "pad", "padLo", "water"],
@@ -5019,8 +5538,8 @@ var MARKS4 = [
   ]
 ];
 var EYE_GAP2 = [4, 5, 5, 6];
-var COLOUR_NAMES11 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
-var C8 = colourIndexes(COLOUR_NAMES11);
+var COLOUR_NAMES13 = ["rim", "line", "body", "bodyHi", "bodyLo", "eye", "white", "blush", "mouth", "sparkle"];
+var C8 = colourIndexes(COLOUR_NAMES13);
 function buildPoses8({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS5, mood, FRAMES9);
@@ -5189,7 +5708,7 @@ var ghost = defineCritter({
   frames: FRAMES9,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES11,
+  colourNames: COLOUR_NAMES13,
   bodyColour: "body",
   accentColours: ["sparkle"],
   fixedColours: ["eye", "white", "blush"],
@@ -5270,7 +5789,7 @@ var WAYPOINTS6 = [
   [52, 58]
 ];
 var STRIPES = [12, -12, 9];
-var COLOUR_NAMES12 = [
+var COLOUR_NAMES14 = [
   "rim",
   "line",
   "bell",
@@ -5287,7 +5806,7 @@ var COLOUR_NAMES12 = [
   "blush",
   "mote"
 ];
-var C9 = colourIndexes(COLOUR_NAMES12);
+var C9 = colourIndexes(COLOUR_NAMES14);
 function buildPoses9({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS6, mood, FRAMES10);
@@ -5488,7 +6007,7 @@ var jellyfish = defineCritter({
   frames: FRAMES10,
   delayMs: 60,
   poster: 24,
-  colourNames: COLOUR_NAMES12,
+  colourNames: COLOUR_NAMES14,
   bodyColour: "bell",
   accentColours: ["spot", "arm", "armLo", "tentacle", "tentacleLo", "mote"],
   fixedColours: ["eye", "white", "blush"],
@@ -5622,7 +6141,7 @@ var MARKS5 = [
   ]
 ];
 var EYE_GAP3 = [1, 2, 2, 3];
-var COLOUR_NAMES13 = [
+var COLOUR_NAMES15 = [
   "rim",
   "line",
   "cap",
@@ -5639,7 +6158,7 @@ var COLOUR_NAMES13 = [
   "mouth",
   "spore"
 ];
-var C10 = colourIndexes(COLOUR_NAMES13);
+var C10 = colourIndexes(COLOUR_NAMES15);
 var smoothstep3 = (t) => t * t * (3 - 2 * t);
 var between = (i, from, to) => clamp((i - from) / (to - from), 0, 1);
 function holdAt(i) {
@@ -5757,8 +6276,8 @@ function drawSpots(canvas, pose, cap, k, marks) {
   };
   for (const [across2, up2, rx, ry] of SPOTS) place2(across2, up2, rx, ry);
   for (const [across2, up2] of MARKS5[marks]) place2(across2, up2, 1.1, 0.9);
-  const inside = cap.minus(cap.grown().minus(cap)).minus(cap.minus(cap.moved(-1, -1))).minus(cap.minus(cap.moved(1, 1)));
-  const visible = spots.and(inside);
+  const inside2 = cap.minus(cap.grown().minus(cap)).minus(cap.minus(cap.moved(-1, -1))).minus(cap.minus(cap.moved(1, 1)));
+  const visible = spots.and(inside2);
   if (pose.glow) {
     canvas.fill(visible.grown().and(cap).minus(visible), C10.spot);
     canvas.fill(visible, C10.spotHi);
@@ -5913,7 +6432,7 @@ var mushroom = defineCritter({
   frames: FRAMES11,
   delayMs: 60,
   poster: 118,
-  colourNames: COLOUR_NAMES13,
+  colourNames: COLOUR_NAMES15,
   bodyColour: "cap",
   accentColours: ["spot", "spotHi", "spore"],
   fixedColours: ["stem", "stemHi", "stemLo", "eye", "white", "blush", "mouth"],
@@ -6043,7 +6562,7 @@ var MARKS6 = [
     [0, -12]
   ]
 ];
-var COLOUR_NAMES14 = [
+var COLOUR_NAMES16 = [
   "rim",
   "line",
   "body",
@@ -6058,7 +6577,7 @@ var COLOUR_NAMES14 = [
   "blush",
   "snow"
 ];
-var C11 = colourIndexes(COLOUR_NAMES14);
+var C11 = colourIndexes(COLOUR_NAMES16);
 function cheerAt(mood, i) {
   if (mood === "resting" || i < CHEER_START || i > CHEER_END) return 0;
   return clamp(Math.min(i - CHEER_START, CHEER_END - i) / 4, 0, 1);
@@ -6148,12 +6667,12 @@ function toSprite2(at, u, v) {
   const sv = v * at.k;
   return [at.px + su * at.cos - sv * at.sin, at.py + su * at.sin + sv * at.cos];
 }
-function shapeMask(canvas, at, inside) {
+function shapeMask(canvas, at, inside2) {
   const mask = canvas.mask();
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       const [u, v] = toBody2(at, x, y);
-      if (inside(u, v)) mask.addPixel(x, y);
+      if (inside2(u, v)) mask.addPixel(x, y);
     }
   }
   return mask;
@@ -6295,10 +6814,10 @@ function kickSnow(poses, { mood, stage }) {
   return sparks.filter((spark) => poses[spark.birth].walking).map((spark) => ({ ...spark, vx: side(spark.birth) * spark.vx * Math.max(0.4, Math.abs(across(spark.birth))) }));
 }
 function drawSnow(frame, snow, index) {
-  const inside = ([px, py]) => px >= MARGIN12 && px < WIDTH12 - MARGIN12 && py >= MARGIN12 && py < HEIGHT12 - MARGIN12;
+  const inside2 = ([px, py]) => px >= MARGIN12 && px < WIDTH12 - MARGIN12 && py >= MARGIN12 && py < HEIGHT12 - MARGIN12;
   forEachSpark(snow, index, FRAMES12, (x, y, age) => {
     if (age >= 0.6) {
-      if (inside([x, y])) frame.pixels[y * WIDTH12 + x] = C11.snow;
+      if (inside2([x, y])) frame.pixels[y * WIDTH12 + x] = C11.snow;
       return;
     }
     const arms = [
@@ -6307,7 +6826,7 @@ function drawSnow(frame, snow, index) {
       [x, y - 1],
       [x, y + 1]
     ];
-    if (!arms.every(inside)) return;
+    if (!arms.every(inside2)) return;
     for (const [px, py] of arms) frame.pixels[py * WIDTH12 + px] = C11.snow;
     frame.pixels[y * WIDTH12 + x] = C11.white;
   });
@@ -6334,7 +6853,7 @@ var penguin = defineCritter({
   frames: FRAMES12,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES14,
+  colourNames: COLOUR_NAMES16,
   bodyColour: "body",
   accentColours: ["beak", "beakLo"],
   fixedColours: ["belly", "bellyLo", "eye", "white", "blush", "snow"],
@@ -6504,8 +7023,8 @@ yyyaaaaaaaaaaaaaaaayyy
     }
   ]
 };
-var COLOUR_NAMES15 = [...SHARED_COLOURS, "yellow", "tip", "cheek", "brown", "orange", "cream"];
-var fixed4 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", tip: "#2a2230" };
+var COLOUR_NAMES17 = [...SHARED_COLOURS, "yellow", "tip", "cheek", "brown", "orange", "cream"];
+var fixed6 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff", tip: "#2a2230" };
 var pikachu = defineKanto({
   id: "pikachu",
   name: "Pikachu",
@@ -6513,19 +7032,19 @@ var pikachu = defineKanto({
   alt: "Animated pixel art of Pikachu walking back and forth with sparking cheeks and calling down a Thunderbolt",
   effect: "electric",
   stages: [PIKACHU, PIKACHU, PIKACHU, RAICHU],
-  colourNames: COLOUR_NAMES15,
+  colourNames: COLOUR_NAMES17,
   key: { y: "yellow", k: "tip", r: "cheek", n: "brown", a: "orange", c: "cream" },
   poster: 80,
   colourways: [
     {
       id: "classic",
       name: "Classic",
-      colours: { ...fixed4, energy: "#d89a00", mark: "#b8508a", yellow: "#f8d030", cheek: "#e83838", brown: "#8a5a28", orange: "#f08830", cream: "#f8e0a0" }
+      colours: { ...fixed6, energy: "#d89a00", mark: "#b8508a", yellow: "#f8d030", cheek: "#e83838", brown: "#8a5a28", orange: "#f08830", cream: "#f8e0a0" }
     },
     {
       id: "shiny",
       name: "Shiny",
-      colours: { ...fixed4, energy: "#d89a00", mark: "#3a8fd8", yellow: "#f8b830", cheek: "#e83838", brown: "#6a4020", orange: "#e8a040", cream: "#f8e8b8" }
+      colours: { ...fixed6, energy: "#d89a00", mark: "#3a8fd8", yellow: "#f8b830", cheek: "#e83838", brown: "#6a4020", orange: "#e8a040", cream: "#f8e8b8" }
     }
   ]
 });
@@ -6563,7 +7082,7 @@ var EYE_WIDTH2 = [1, 2, 2, 2];
 var EYE_HEIGHT2 = [2, 3, 3, 4];
 var SMALL_HEART = ["XX.XX", "XXXXX", ".XXX.", "..X.."];
 var BIG_HEART = [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."];
-var COLOUR_NAMES16 = [
+var COLOUR_NAMES18 = [
   "rim",
   "line",
   "body",
@@ -6578,7 +7097,7 @@ var COLOUR_NAMES16 = [
   "glow",
   "glowHi"
 ];
-var C12 = colourIndexes(COLOUR_NAMES16);
+var C12 = colourIndexes(COLOUR_NAMES18);
 function buildPoses12({ mood, stage }) {
   const k = STAGE_SCALE[stage];
   const { x, y, vx } = roam(WAYPOINTS9, mood, FRAMES13);
@@ -6805,7 +7324,7 @@ var robot = defineCritter({
   frames: FRAMES13,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES16,
+  colourNames: COLOUR_NAMES18,
   bodyColour: "body",
   accentColours: ["glow", "glowHi"],
   fixedColours: ["steel", "steelLo", "screen", "eye", "white", "heart"],
@@ -7049,8 +7568,8 @@ vvvvvvvvvvvvvvvvvv
     }
   ]
 };
-var COLOUR_NAMES17 = [...SHARED_COLOURS, "light", "blue", "shell", "shellLo", "belly", "fur", "furLo", "cannon"];
-var fixed5 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
+var COLOUR_NAMES19 = [...SHARED_COLOURS, "light", "blue", "shell", "shellLo", "belly", "fur", "furLo", "cannon"];
+var fixed7 = { rim: "#6a5a78", line: "#2a2230", eye: "#1a1420", white: "#ffffff", flash: "#ffffff" };
 var squirtle = defineKanto({
   id: "squirtle",
   name: "Squirtle",
@@ -7058,19 +7577,19 @@ var squirtle = defineKanto({
   alt: "Animated pixel art of Blastoise walking back and forth blowing bubbles and firing a Water Gun from its cannon",
   effect: "water",
   stages: [SQUIRTLE, SQUIRTLE, WARTORTLE, BLASTOISE],
-  colourNames: COLOUR_NAMES17,
+  colourNames: COLOUR_NAMES19,
   key: { w: "light", v: "blue", h: "shell", H: "shellLo", q: "belly", i: "fur", x: "furLo", G: "cannon" },
   poster: 80,
   colourways: [
     {
       id: "classic",
       name: "Classic",
-      colours: { ...fixed5, energy: "#3a8fd8", mark: "#e8602a", light: "#78c0e8", blue: "#4898c8", shell: "#c89850", shellLo: "#8a6030", belly: "#f8f0d0", fur: "#e0f0ff", furLo: "#b8c0d0", cannon: "#7888a0" }
+      colours: { ...fixed7, energy: "#3a8fd8", mark: "#e8602a", light: "#78c0e8", blue: "#4898c8", shell: "#c89850", shellLo: "#8a6030", belly: "#f8f0d0", fur: "#e0f0ff", furLo: "#b8c0d0", cannon: "#7888a0" }
     },
     {
       id: "shiny",
       name: "Shiny",
-      colours: { ...fixed5, energy: "#3a8fd8", mark: "#d86a9a", light: "#90d8e8", blue: "#7078c8", shell: "#e0a040", shellLo: "#a06820", belly: "#f8f0d0", fur: "#f0e8ff", furLo: "#c8b8d8", cannon: "#9098a8" }
+      colours: { ...fixed7, energy: "#3a8fd8", mark: "#d86a9a", light: "#90d8e8", blue: "#7078c8", shell: "#e0a040", shellLo: "#a06820", belly: "#f8f0d0", fur: "#f0e8ff", furLo: "#c8b8d8", cannon: "#9098a8" }
     }
   ]
 });
@@ -7123,7 +7642,7 @@ var MARKS8 = [
     [0, -11]
   ]
 ];
-var COLOUR_NAMES18 = [
+var COLOUR_NAMES20 = [
   "rim",
   "line",
   "body",
@@ -7140,7 +7659,7 @@ var COLOUR_NAMES18 = [
   "blush",
   "leaf"
 ];
-var C13 = colourIndexes(COLOUR_NAMES18);
+var C13 = colourIndexes(COLOUR_NAMES20);
 function gobbleAt(mood, i) {
   if (mood === "resting" || i < GOBBLE_START || i > GOBBLE_END) return 0;
   return clamp(Math.min(i - GOBBLE_START, GOBBLE_END - i) / 4, 0, 1);
@@ -7230,12 +7749,12 @@ function toSprite3(at, u, v) {
   const sv = v * at.k;
   return [at.px + su * at.cos - sv * at.sin, at.py + su * at.sin + sv * at.cos];
 }
-function shapeMask2(canvas, at, inside) {
+function shapeMask2(canvas, at, inside2) {
   const mask = canvas.mask();
   for (let y = 0; y < canvas.height; y++) {
     for (let x = 0; x < canvas.width; x++) {
       const [u, v] = toBody3(at, x, y);
-      if (inside(u, v)) mask.addPixel(x, y);
+      if (inside2(u, v)) mask.addPixel(x, y);
     }
   }
   return mask;
@@ -7432,7 +7951,7 @@ var turkey = defineCritter({
   frames: FRAMES14,
   delayMs: 60,
   poster: 12,
-  colourNames: COLOUR_NAMES18,
+  colourNames: COLOUR_NAMES20,
   bodyColour: "body",
   accentColours: ["tail", "tailHi", "tailTip"],
   fixedColours: ["eye", "white", "beak", "beakLo", "wattle", "blush", "leaf"],
@@ -7558,7 +8077,7 @@ var PLATES = [
   [6, -2.5],
   [18, -2.5]
 ];
-var COLOUR_NAMES19 = [
+var COLOUR_NAMES21 = [
   "rim",
   "line",
   "shell",
@@ -7577,7 +8096,7 @@ var COLOUR_NAMES19 = [
   "mouth",
   "bubble"
 ];
-var C14 = colourIndexes(COLOUR_NAMES19);
+var C14 = colourIndexes(COLOUR_NAMES21);
 var ease = (t) => {
   const u = clamp(t, 0, 1);
   return u * u * (3 - 2 * u);
@@ -7863,7 +8382,7 @@ var turtle = defineCritter({
   frames: FRAMES15,
   delayMs: 60,
   poster: 20,
-  colourNames: COLOUR_NAMES19,
+  colourNames: COLOUR_NAMES21,
   bodyColour: "shell",
   accentColours: ["scute", "scuteHi", "bubble"],
   fixedColours: ["eye", "white", "blush", "plastron", "plastronLo"],
@@ -7943,7 +8462,7 @@ var turtle = defineCritter({
 });
 
 // src/critters/index.ts
-var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle, froakie];
+var critters = [dragon, axolotl, jellyfish, ghost, robot, cat, frog, mushroom, turtle, bat, penguin, fox, turkey, pikachu, charmander, bulbasaur, squirtle, chespin, fennekin, froakie];
 function findCritter(id) {
   return critters.find((critter) => critter.id === id);
 }
@@ -8372,13 +8891,13 @@ async function main() {
   if (colour === LANGUAGES_COLOURWAY && !activity) {
     fail(`colour: ${LANGUAGES_COLOURWAY} draws from your languages, so it needs activity: true.`);
   }
-  const fixed6 = colour !== "" && colour !== LANGUAGES_COLOURWAY;
-  if (fixed6 && usernameChosen) {
+  const fixed8 = colour !== "" && colour !== LANGUAGES_COLOURWAY;
+  if (fixed8 && usernameChosen) {
     fail(
       `An automatic hatchling can't use the fixed colour "${colour}", since each colour belongs to one critter. Use colour: ${LANGUAGES_COLOURWAY}, or leave colour out.`
     );
   }
-  if (fixed6 && picked && !picked.colourways.some((way) => way.id === colour)) {
+  if (fixed8 && picked && !picked.colourways.some((way) => way.id === colour)) {
     fail(
       `${picked.name} doesn't come in "${colour}". Choose from: ${picked.colourways.map((way) => way.id).join(", ")}${activity ? `, or ${LANGUAGES_COLOURWAY}` : ""}.`
     );
@@ -8408,7 +8927,7 @@ async function main() {
   let plan;
   if (!activity) {
     const critter = picked;
-    const way = fixed6 ? colour : critter.colourways[0].id;
+    const way = fixed8 ? colour : critter.colourways[0].id;
     plan = {
       critter,
       colourway: way,
@@ -8441,13 +8960,13 @@ async function main() {
       }
     } else {
       const critter = picked ?? findCritter(legacySurprise ? legacySurpriseFor(login) : hatchlingFor(login, reading?.egg?.poolDate));
-      let colourway = fixed6 ? colour : critter.colourways[0].id;
+      let colourway = fixed8 ? colour : critter.colourways[0].id;
       let traits = DEFAULT_TRAITS;
       if (reading) {
         traits = traitsFor(reading.look.activity, now);
-        if (!fixed6) colourway = languageColourway(critter, reading.look.languages);
+        if (!fixed8) colourway = languageColourway(critter, reading.look.languages);
         console.log(
-          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed6 ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
+          `Drawing from ${login}'s activity: stage ${traits.stage}, ${traits.marks} marks, ${traits.mood}${fixed8 ? "" : `, coloured by ${reading.look.languages.join(" and ") || "the default colours"}`}.`
         );
       } else {
         console.log("Drawing the default critter for now.");
